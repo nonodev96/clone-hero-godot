@@ -4,7 +4,8 @@ extends RefCounted
 ## It is told what the player does through press, release and strum, in song seconds,
 ## and advance() is called every frame.
 
-signal note_hit(index: int)
+## "offset" is how late the note was played, in seconds; negative if early.
+signal note_hit(index: int, offset: float)
 signal note_missed(index: int)
 signal overstrummed
 signal sustain_dropped(index: int)
@@ -201,14 +202,14 @@ func _try_hit(time: float) -> void:
 		if _matches(note):
 			if _pending_strum > -INF:
 				_pending_strum = -INF
-				_hit(i)
+				_hit(i, time)
 				return
 			var legato := (
 				note.kind == Chart.Kind.TAP
 				or note.kind == Chart.Kind.HOPO and streak > 0
 			)
 			if legato and _frets_changed:
-				_hit(i)
+				_hit(i, time)
 				_last_legato = time
 				return
 		if _pending_strum == -INF:
@@ -229,11 +230,11 @@ func _try_strumless_hit(time: float) -> void:
 		if note.frets == Chart.OPEN:
 			# Without strumming there is no way to play open: any fret will do.
 			_consume(fresh)
-			_hit(i)
+			_hit(i, time)
 			return
 		if note.frets & fresh == note.frets:
 			_consume(note.frets)
-			_hit(i)
+			_hit(i, time)
 			return
 		if note.frets & fresh:
 			return  # half-pressed chord: wait for the rest
@@ -245,7 +246,7 @@ func _consume(mask: int) -> void:
 			_presses[t] = -INF
 
 
-func _hit(index: int) -> void:
+func _hit(index: int, time: float) -> void:
 	# Any earlier note skipped counts as missed.
 	for i in range(next_index, index):
 		if states[i] == State.PENDING:
@@ -275,7 +276,7 @@ func _hit(index: int) -> void:
 			phrases_done += 1
 			star_power = minf(star_power + PER_PHRASE, 1.0)
 			phrase_completed.emit()
-	note_hit.emit(index)
+	note_hit.emit(index, time - note.time)
 
 
 func _miss(index: int) -> void:

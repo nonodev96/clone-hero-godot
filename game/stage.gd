@@ -10,6 +10,16 @@ const COLORS: Array[Color] = [
 const OPEN_COLOR := Color("a855f7")
 const STAR_POWER_COLOR := Color("67e8f9")
 const MAX_INSTANCES := 512
+const MAX_SPARKS := 220
+
+
+class Spark:
+	var place := Vector3.ZERO
+	var motion := Vector3.ZERO
+	var color := Color.WHITE
+	var life := 1.0
+	var dimensions := 0.1
+
 
 var engine: RhythmEngine
 
@@ -23,6 +33,14 @@ var _buttons: Array[MeshInstance3D] = []
 var _flashes: Array[MeshInstance3D] = []
 var _phases := PackedFloat32Array([1, 1, 1, 1, 1, 1])
 var _lines := []
+var _pillars: Array[MeshInstance3D] = []
+var _rings: Array[MeshInstance3D] = []
+var _lane_light := PackedFloat32Array([0, 0, 0, 0, 0])
+var _miss_light := 0.0
+## Frets that were just missed: 1 at the miss, fading to 0.
+var _dim := PackedFloat32Array([0, 0, 0, 0, 0])
+var _sparks: Array[Spark] = []
+var _spark_debt := 0.0
 var _star_power_glow := 0.0
 var _energy := 0.0
 var _first := 0
@@ -72,6 +90,7 @@ func _ready() -> void:
 	_add_layer("stars", _prism(0.47, 0.4, 0.05, 0.22, 10, 0.55))
 	_add_layer("caps", _prism(0.2, 0.17, 0.2, 0.26, 20), true)
 	_add_layer("open", _box(Vector3(5.1, 0.14, 0.3)))
+	_add_layer("sparks", _box(Vector3.ONE), true)
 
 	for i in 5:
 		var fret := Node3D.new()
@@ -83,7 +102,8 @@ func _ready() -> void:
 		ring.outer_radius = 0.48
 		ring.rings = 32
 		ring.ring_segments = 10
-		fret.add_child(_part(ring, COLORS[i], Vector3(0, 0.04, 0)))
+		_rings.append(_part(ring, COLORS[i], Vector3(0, 0.04, 0)))
+		fret.add_child(_rings[i])
 		fret.add_child(_part(_prism(0.36, 0.36, 0.0, 0.05, 24), Color(0.07, 0.06, 0.1), Vector3.ZERO))
 		var button := _part(_prism(0.27, 0.22, 0.0, 0.12, 24), COLORS[i].darkened(0.45), Vector3(0, 0.03, 0))
 		fret.add_child(button)
@@ -91,7 +111,7 @@ func _ready() -> void:
 	for i in 6:
 		var flash_node := MeshInstance3D.new()
 		var quad := QuadMesh.new()
-		quad.size = Vector2(2.3, 2.3) if i < 5 else Vector2(8, 2.5)
+		quad.size = Vector2(3.2, 3.2) if i < 5 else Vector2(11, 4)
 		flash_node.mesh = quad
 		flash_node.position = Vector3(i - 2.0 if i < 5 else 0.0, 0.25, 0)
 		flash_node.material_override = _material(preload("res://game/flash.gdshader"))
@@ -99,10 +119,20 @@ func _ready() -> void:
 		flash_node.visible = false
 		add_child(flash_node)
 		_flashes.append(flash_node)
+		var pillar := MeshInstance3D.new()
+		var column := QuadMesh.new()
+		column.size = Vector2(0.95 if i < 5 else 5.2, 3.0)
+		pillar.mesh = column
+		pillar.position = Vector3(flash_node.position.x, 1.5, 0)
+		pillar.material_override = _material(preload("res://game/pillar.gdshader"))
+		pillar.visible = false
+		add_child(pillar)
+		_pillars.append(pillar)
 	if Settings.left_handed:
 		for i in 5:
 			_fret_nodes[i].position.x *= -1
 			_flashes[i].position.x *= -1
+			_pillars[i].position.x *= -1
 	get_viewport().size_changed.connect(_frame_camera)
 	_frame_camera()
 
@@ -139,11 +169,65 @@ func fret_height() -> float:
 	return _camera.unproject_position(Vector3.ZERO).y
 
 
+## Where the accuracy message goes: below the frets, or above the neck on a phone held
+## upright, where thumbs cover that part. Either way it doesn't hide incoming notes.
+func message_point() -> Vector2:
+	var dimensions := get_viewport().get_visible_rect().size
+	if dimensions.x < dimensions.y:
+		return Vector2(dimensions.x * 0.5, 126)
+	return Vector2(dimensions.x * 0.5, lerpf(fret_height(), dimensions.y, 0.82))
+
+
 func flash(note: Chart.Note) -> void:
 	for i in 6:
-		if note.frets >> i & 1:
-			_phases[i] = 0.0
+		if note.frets >> i & 1 == 0:
+			continue
+		_phases[i] = 0.0
+		_emit_sparks(i, 10 + engine.multiplier() * 3, 1.0)
+		if i < 5:
+			_lane_light[i] = 1.0
+			_dim[i] = 0.0
 	_energy = 1.0
+
+
+## A miss turns the edges red and puts out the frets that should have been played.
+func flash_miss(frets: int) -> void:
+	_miss_light = 1.0
+	for i in 5:
+		if frets >> i & 1:
+			_dim[i] = 1.0
+
+
+func _emit_sparks(fret: int, count: int, force: float) -> void:
+	var color := _hit_color(fret)
+	for i in count:
+		if _sparks.size() >= MAX_SPARKS:
+			return
+		var spark := Spark.new()
+		var x := randf_range(-2.4, 2.4) if fret == 5 else _fret_nodes[fret].position.x
+		spark.place = Vector3(x + randf_range(-0.2, 0.2), 0.2, randf_range(-0.2, 0.2))
+		spark.motion = Vector3(randf_range(-2.2, 2.2), randf_range(3.0, 7.5), randf_range(-1.5, 1.5)) * force
+		spark.color = color.lerp(Color.WHITE, randf_range(0.0, 0.8))
+		spark.dimensions = randf_range(0.05, 0.12)
+		_sparks.append(spark)
+
+
+func _hit_color(fret: int) -> Color:
+	if engine.active:
+		return STAR_POWER_COLOR
+	return OPEN_COLOR if fret == 5 else COLORS[fret]
+
+
+func _render_sparks(delta: float) -> void:
+	for i in range(_sparks.size() - 1, -1, -1):
+		var spark := _sparks[i]
+		spark.life -= delta * 2.0
+		if spark.life <= 0.0:
+			_sparks.remove_at(i)
+			continue
+		spark.motion.y -= 16.0 * delta
+		spark.place += spark.motion * delta
+		_place("sparks", spark.place, Vector3.ONE * spark.dimensions * sqrt(spark.life), spark.color)
 
 
 func render(time: float, delta: float) -> void:
@@ -175,6 +259,7 @@ func render(time: float, delta: float) -> void:
 		if z < -LENGTH:
 			break
 		_draw_note(i, note, z, time, speed)
+	_render_sparks(delta)
 	for layer_name in _used:
 		_layers[layer_name].visible_instance_count = _used[layer_name]
 
@@ -183,17 +268,49 @@ func render(time: float, delta: float) -> void:
 		var button := _buttons[i]
 		button.position.y = lerpf(button.position.y, 0.0 if is_down else 0.06, minf(delta * 30.0, 1.0))
 		button.material_override.albedo_color = COLORS[i].lightened(0.35) if is_down else COLORS[i].darkened(0.45)
+		var shock := pow(1.0 - _phases[i], 2.0)
+		_fret_nodes[i].scale = Vector3.ONE * (1.0 + shock * 0.3 - (0.05 if is_down else 0.0))
+		_dim[i] = move_toward(_dim[i], 0.0, delta * 3.0)
+		_rings[i].material_override.albedo_color = (
+			COLORS[i].lerp(Color.WHITE, shock * 0.8).lerp(Color(0.16, 0.14, 0.2), _dim[i] * 0.9)
+		)
+		_lane_light[i] = lerpf(_lane_light[i], 0.3 if is_down else 0.0, minf(delta * 7.0, 1.0))
+	_miss_light = move_toward(_miss_light, 0.0, delta * 2.0)
 	var held := {}
 	for sustain in engine.sustains:
 		held[sustain.fret] = true
 	for i in 6:
-		if held.has(i) and _phases[i] > 0.55:
-			_phases[i] = 0.25
-		_phases[i] = minf(_phases[i] + delta * 4.0, 1.0)
+		if held.has(i):
+			if _phases[i] > 0.55:
+				_phases[i] = 0.3
+			if i < 5:
+				_lane_light[i] = maxf(_lane_light[i], 0.75)
+		_phases[i] = minf(_phases[i] + delta * 3.2, 1.0)
 		_flashes[i].visible = _phases[i] < 1.0
+		_pillars[i].visible = _phases[i] < 1.0
+		_flashes[i].material_override.set_shader_parameter("color", _hit_color(i))
+		_pillars[i].material_override.set_shader_parameter("color", _hit_color(i))
+		_pillars[i].material_override.set_shader_parameter("phase", _phases[i])
 		_flashes[i].material_override.set_shader_parameter("phase", _phases[i])
 
+	# Held notes keep throwing sparks, at the same rate whatever the frame rate.
+	_spark_debt = _spark_debt + delta * 26.0 if not held.is_empty() else 0.0
+	while _spark_debt >= 1.0:
+		_spark_debt -= 1.0
+		for i: int in held:
+			_emit_sparks(i, 1, 0.75)
+
 	var neck: ShaderMaterial = _neck.material_override
+	var lights := _lane_light.duplicate()
+	var colors := PackedColorArray()
+	for i in 5:
+		colors.append(_hit_color(i))
+	if Settings.left_handed:
+		lights.reverse()
+		colors.reverse()
+	neck.set_shader_parameter("lane_light", lights)
+	neck.set_shader_parameter("lane_color", colors)
+	neck.set_shader_parameter("miss", _miss_light)
 	neck.set_shader_parameter("scroll_offset", time * speed)
 	neck.set_shader_parameter("star_power", _star_power_glow)
 	neck.set_shader_parameter("beat", beat)

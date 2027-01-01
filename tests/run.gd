@@ -101,6 +101,18 @@ func test_strummed_hit() -> void:
 	equals(m.overstrums, 0, "no overstrums")
 
 
+func test_hit_offset() -> void:
+	var m := engine("192 = N 0 0\n384 = N 0 0")
+	var offsets: Array[float] = []
+	m.note_hit.connect(func(_i: int, offset: float) -> void: offsets.append(offset))
+	m.press(0, 0.3)
+	m.strum(0.47)
+	m.strum(1.05)
+	equals(offsets.size(), 2, "two hits")
+	equals(offsets[0], -0.03, "early")
+	equals(offsets[1], 0.05, "late")
+
+
 func test_miss_and_overstrum() -> void:
 	var m := engine("192 = N 0 0\n768 = N 0 0")
 	m.advance(0.56)

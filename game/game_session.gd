@@ -62,11 +62,12 @@ func _ready() -> void:
 		effect.bus = "Effects"
 		add_child(effect)
 	engine.note_hit.connect(_on_note_hit)
-	engine.note_missed.connect(func(_i: int) -> void: _mute_instrument())
+	engine.note_missed.connect(_on_note_missed)
 	engine.overstrummed.connect(
 		func() -> void:
 			_mute_instrument()
 			_miss_sound.play()
+			stage.flash_miss(0)
 	)
 	engine.sustain_dropped.connect(func(_i: int) -> void: _mute_instrument())
 	engine.phrase_completed.connect(_on_phrase_completed)
@@ -84,13 +85,20 @@ func _exit_tree() -> void:
 	music.set_instrument_audible(true)
 
 
-func _on_note_hit(index: int) -> void:
+func _on_note_hit(index: int, offset: float) -> void:
+	hud.judge(offset, track.notes[index].kind != Chart.Kind.STRUM)
 	stage.flash(track.notes[index])
 	if _muted:
 		_muted = false
 		music.set_instrument_audible(true)
 	if engine.streak in [50, 100] or engine.streak > 0 and engine.streak % 200 == 0:
 		hud.notify_player(tr("STREAK") % engine.streak)
+
+
+func _on_note_missed(index: int) -> void:
+	_mute_instrument()
+	stage.flash_miss(track.notes[index].frets)
+	hud.judge_miss()
 
 
 func _mute_instrument() -> void:
@@ -121,6 +129,7 @@ func _process(delta: float) -> void:
 	engine.advance(time)
 	stage.render(time, delta)
 	hud.progress = clampf(time / song.duration, 0.0, 1.0)
+	hud.message_point = stage.message_point()
 	hud.render(delta)
 	if time > _end and not _finished:
 		_finished = true
