@@ -1,7 +1,7 @@
 name: Web
 
-# Prueba el juego y lo exporta a web en cada cambio. En main, además, lo publica en GitHub
-# Pages. Pages tiene que estar activado: Settings → Pages → Source: GitHub Actions.
+# Tests the game and exports it to the web on every change. On main it also publishes it to
+# GitHub Pages, which must be on: Settings → Pages → Source: GitHub Actions.
 on:
   push:
     branches: [main]
@@ -24,40 +24,40 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # Las plantillas pesan 1,2 GB: se guarda solo la de web.
+      # The templates take 1.2 GB: only the web one is cached.
       - id: cache
         uses: actions/cache@v6
         with:
           path: ~/godot
           key: godot-${{ env.GODOT }}-web-nothreads
 
-      - name: Descargar Godot
+      - name: Download Godot
         if: steps.cache.outputs.cache-hit != 'true'
         run: |
-          mkdir -p ~/godot "$RUNNER_TEMP/descarga" && cd "$RUNNER_TEMP/descarga"
+          mkdir -p ~/godot "$RUNNER_TEMP/download" && cd "$RUNNER_TEMP/download"
           base="https://github.com/godotengine/godot/releases/download/$GODOT-stable"
-          for archivo in SHA512-SUMS.txt "Godot_v$GODOT-stable_linux.x86_64.zip" "Godot_v$GODOT-stable_export_templates.tpz"; do
-            curl -fsSLO --retry 3 "$base/$archivo"
+          for file in SHA512-SUMS.txt "Godot_v$GODOT-stable_linux.x86_64.zip" "Godot_v$GODOT-stable_export_templates.tpz"; do
+            curl -fsSLO --retry 3 "$base/$file"
           done
           sha512sum --check --strict --ignore-missing SHA512-SUMS.txt
           unzip -q Godot_*.zip && mv "Godot_v$GODOT-stable_linux.x86_64" ~/godot/godot
-          unzip -qj Godot_*.tpz templates/web_nothreads_release.zip templates/version.txt -d ~/godot/plantillas
+          unzip -qj Godot_*.tpz templates/web_nothreads_release.zip templates/version.txt -d ~/godot/templates
 
-      - name: Preparar Godot
+      - name: Set up Godot
         run: |
           mkdir -p ~/.local/share/godot/export_templates
-          ln -s ~/godot/plantillas ~/.local/share/godot/export_templates/$GODOT.stable
+          ln -s ~/godot/templates ~/.local/share/godot/export_templates/$GODOT.stable
           echo "$HOME/godot" >> "$GITHUB_PATH"
 
-      # Godot termina sin error aunque un script falle, así que se mira lo que escribe.
-      - name: Pruebas
+      # Godot exits cleanly even when a script fails, so its output is checked.
+      - name: Tests
         run: |
           set -o pipefail
           godot --headless --path . --import
-          godot --headless --path . --script pruebas/ejecutar.gd 2>&1 | tee "$RUNNER_TEMP/pruebas.txt"
-          ! grep -q "SCRIPT ERROR" "$RUNNER_TEMP/pruebas.txt"
+          godot --headless --path . --script tests/run.gd 2>&1 | tee "$RUNNER_TEMP/tests.txt"
+          ! grep -q "SCRIPT ERROR" "$RUNNER_TEMP/tests.txt"
 
-      - name: Exportar a web
+      - name: Export to web
         run: |
           mkdir -p build/web
           godot --headless --path . --export-release Web build/web/index.html

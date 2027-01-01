@@ -2,7 +2,7 @@
 
 Juego de ritmo para guitarra hecho con Godot. Se toca en el navegador, con teclado, en la pantalla del móvil o con una guitarra que funcione como mando, y abre canciones en el formato de Clone Hero.
 
-![Una partida con el Star Power activado](docs/captura.png)
+![Una partida con el Star Power activado](docs/screenshot.png)
 
 ## Cómo se juega
 
@@ -30,7 +30,7 @@ Si las notas no van con la música, por ejemplo con altavoces Bluetooth, usa **A
 
 Pulsa **Abrir canción** o arrástrala a la ventana. Vale un `.zip`, un `.sng` o los archivos de la carpeta: `notes.chart` o `notes.mid`, `song.ini` y el audio en `.ogg`, `.mp3`, `.opus` o `.wav`. Se guardan en tu dispositivo y no se envían a ningún sitio.
 
-Las dos canciones incluidas son originales y las genera [un script](herramientas/generar_canciones.py).
+Las dos canciones incluidas son originales y las genera [un script](tools/generate_songs.py).
 
 ## Desarrollo
 
