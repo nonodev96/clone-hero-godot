@@ -1,0 +1,39 @@
+# Trastea
+
+Juego de ritmo para guitarra hecho con Godot. Se toca en el navegador, con teclado, en la pantalla del móvil o con una guitarra que funcione como mando, y abre canciones en el formato de Clone Hero.
+
+![Una partida con el Star Power activado](docs/captura.png)
+
+## Cómo se juega
+
+Las notas bajan por cinco carriles. Cuando una llega a su aro, pulsa su traste y rasguea.
+
+| | Teclado | Guitarra o mando de Xbox |
+| --- | --- | --- |
+| Trastes | A S J K L | A, B, Y, X, LB |
+| Rasgueo | Flechas arriba y abajo | Cruceta arriba y abajo |
+| Star Power | Espacio | Back, o levantar la guitarra |
+| Palanca | Mayús | Palanca |
+| Pausa | Escape | Start |
+
+En **Ajustes** puedes cambiar cualquier control. Con **Tocar sin rasguear** basta con pulsar el traste, y en pantalla táctil siempre se juega así: toca el carril.
+
+- **Tapa pequeña y negra**: se rasguea.
+- **Tapa grande y blanca** (HOPO): si llevas racha, basta con el traste.
+- **Tapa grande y negra** (tap): basta con el traste, siempre.
+- **Barra morada**: al aire, se rasguea sin pulsar nada.
+- **Estrella con borde celeste**: acierta toda la frase para llenar el Star Power. Con media barra puedes activarlo y dobla los puntos.
+
+Si las notas no van con la música, por ejemplo con altavoces Bluetooth, usa **Ajustes → Calibrar**.
+
+## Abrir tus canciones
+
+Pulsa **Abrir canción** o arrástrala a la ventana. Vale un `.zip`, un `.sng` o los archivos de la carpeta: `notes.chart` o `notes.mid`, `song.ini` y el audio en `.ogg`, `.mp3`, `.opus` o `.wav`. Se guardan en tu dispositivo y no se envían a ningún sitio.
+
+Las dos canciones incluidas son originales y las genera [un script](herramientas/generar_canciones.py).
+
+## Desarrollo
+
+Abre la carpeta con [Godot 4.7](https://godotengine.org/download) y pulsa F5. En escritorio funciona todo menos el audio Opus, que solo abre la versión web. Los detalles técnicos están en [AGENTS.md](AGENTS.md).
+
+Trastea no tiene relación con Clone Hero ni con Guitar Hero.
