@@ -29,7 +29,8 @@ jobs:
         uses: actions/cache@v6
         with:
           path: ~/godot
-          key: godot-${{ env.GODOT }}-web-nothreads
+          # Change the last part when the contents of ~/godot change: an old cache would be reused.
+          key: godot-${{ env.GODOT }}-web-nothreads-v2
 
       - name: Download Godot
         if: steps.cache.outputs.cache-hit != 'true'
