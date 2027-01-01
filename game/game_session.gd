@@ -15,6 +15,7 @@ var engine: RhythmEngine
 var music := MusicPlayer.new()
 var hud := Hud.new()
 var stage := Stage.new()
+var _quality := Quality.new()
 
 var _bot: Bot
 var _menu: Control
@@ -123,6 +124,8 @@ func _process(delta: float) -> void:
 	if _paused:
 		return
 	music.advance()
+	if _quality.watch(delta):
+		Quality.apply(get_window())
 	var time := _song_time()
 	if _bot:
 		_bot.advance(time)

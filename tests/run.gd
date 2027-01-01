@@ -371,6 +371,24 @@ func test_import_errors() -> void:
 	equals(Library.import_files({"song.ogg": PackedByteArray([1])}).error, "ERROR_NO_NOTES", "no notes")
 
 
+## Quality goes down while it helps, and comes back if the device just limits the frame rate.
+func test_quality() -> void:
+	# Frame time at each level, and the level it should settle at.
+	for test_case: Array in [
+		[[0.016, 0.016, 0.016, 0.016], 0],
+		[[0.033, 0.016, 0.016, 0.016], 1],
+		[[0.080, 0.060, 0.040, 0.020], 3],
+		[[0.080, 0.070, 0.060, 0.050], 3],
+		[[0.033, 0.033, 0.033, 0.033], 0],
+	]:
+		Quality.reset()
+		var quality := Quality.new()
+		for i in 1000:
+			quality.watch(test_case[0][Quality.level])
+		equals(Quality.level, test_case[1], "quality level with %s" % [test_case[0]])
+	Quality.reset()
+
+
 ## A perfect player hits everything, strumming or not, even at a choppy frame rate.
 func test_bundled_songs() -> void:
 	for song in Library.load_all():
