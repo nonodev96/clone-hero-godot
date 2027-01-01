@@ -4,9 +4,14 @@ extends Node3D
 ## slides towards the frets; they are only placed again when something changes.
 
 const LENGTH := 22.0
-const COLORS: Array[Color] = [
-	Color("22c55e"), Color("ef4444"), Color("facc15"), Color("3b82f6"), Color("fb923c"),
-]
+const PALETTES := {
+	"classic": ["22c55e", "ef4444", "facc15", "3b82f6", "fb923c"],
+	# Okabe and Ito's, which most people with color blindness can tell apart.
+	"colorblind": ["009e73", "d55e00", "f0e442", "56b4e9", "cc79a7"],
+	"neon": ["39ff88", "ff2e7e", "f6ff3d", "22d3ff", "b76bff"],
+	"pastel": ["86efac", "fda4af", "fde68a", "93c5fd", "fdba74"],
+	"fire": ["fde047", "fbbf24", "fb923c", "f4603e", "dc2649"],
+}
 const OPEN_COLOR := Color("a855f7")
 const STAR_POWER_COLOR := Color("67e8f9")
 const MAX_INSTANCES := 512
@@ -15,10 +20,15 @@ const MAX_SPARKS := 220
 const LOOKAHEAD := 0.5
 ## The background is all soft light, so it is painted this many times smaller.
 const BACKGROUND_SHRINK := 8
+## Except the starry one, which has fine detail.
+const STARS_SHRINK := 2
 
 var engine: RhythmEngine
 
 var _camera := Camera3D.new()
+var _environment := Environment.new()
+var _colors: Array[Color] = []
+var _revision := -1
 var _neck := MeshInstance3D.new()
 var _background := ColorRect.new()
 var _layers: Dictionary[String, MultiMesh] = {}
@@ -71,15 +81,18 @@ func _ready() -> void:
 	backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	backdrop.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	backdrop.texture = _background_view.get_texture()
+	backdrop.material = _material(preload("res://game/backdrop.gdshader"))
 	layer_name.add_child(backdrop)
 
 	var world := WorldEnvironment.new()
-	world.environment = Environment.new()
-	world.environment.background_mode = Environment.BG_CANVAS
-	world.environment.background_canvas_max_layer = -1
-	world.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	world.environment.ambient_light_color = Color(0.75, 0.75, 0.85)
-	world.environment.ambient_light_energy = 0.75
+	world.environment = _environment
+	_environment.background_mode = Environment.BG_CANVAS
+	_environment.background_canvas_max_layer = -1
+	_environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	_environment.ambient_light_color = Color(0.75, 0.75, 0.85)
+	_environment.ambient_light_energy = 0.75
+	_environment.glow_hdr_threshold = 0.8
+	_environment.glow_intensity = 0.6
 	add_child(world)
 	var light := DirectionalLight3D.new()
 	light.rotation_degrees = Vector3(-60, 20, 0)
@@ -88,8 +101,8 @@ func _ready() -> void:
 	add_child(_camera)
 
 	var plane := PlaneMesh.new()
-	plane.size = Vector2(5.35, LENGTH + 2.0)
-	plane.center_offset = Vector3(0, 0, -LENGTH / 2 + 1.0)
+	plane.size = Vector2(5.35, LENGTH + 4.0)
+	plane.center_offset = Vector3(0, 0, -LENGTH / 2 + 2.0)
 	_neck.mesh = plane
 	_neck.material_override = _material(preload("res://game/neck.gdshader"))
 	_neck.material_override.render_priority = -10
@@ -104,27 +117,34 @@ func _ready() -> void:
 	add_child(_moving)
 	_add_layer("lines", _box(Vector3(5.2, 0.01, 1.0)), lines)
 	_add_layer("sustains", _box(Vector3(1.0, 0.03, 1.0)), sustains)
-	_add_layer("bases", _prism(0.46, 0.46, 0.0, 0.09, 20), lit)
-	_add_layer("bodies", _prism(0.4, 0.33, 0.09, 0.21, 20), lit)
+	_add_layer("bases", _lathe([
+		Vector2(0.455, 0.0), Vector2(0.475, 0.03), Vector2(0.47, 0.065), Vector2(0.44, 0.09), Vector2(0.38, 0.095),
+	]), lit)
+	_add_layer("bodies", _lathe([
+		Vector2(0.4, 0.07), Vector2(0.4, 0.12), Vector2(0.38, 0.165), Vector2(0.33, 0.2), Vector2(0.24, 0.22), Vector2(0, 0.23),
+	]), lit)
 	_add_layer("stars", _prism(0.47, 0.4, 0.05, 0.22, 10, 0.55), lit)
-	_add_layer("caps", _prism(0.2, 0.17, 0.2, 0.26, 16), flat)
+	_add_layer("caps", _lathe([
+		Vector2(0.2, 0.19), Vector2(0.19, 0.235), Vector2(0.16, 0.255), Vector2(0, 0.265),
+	]), flat)
 	_add_layer("open", _box(Vector3(5.1, 0.14, 0.3)), lit)
 	_add_sparks()
 
 	for i in 5:
 		var fret := Node3D.new()
-		fret.position.x = i - 2.0
 		add_child(fret)
 		_fret_nodes.append(fret)
 		var ring := TorusMesh.new()
 		ring.inner_radius = 0.34
 		ring.outer_radius = 0.48
-		ring.rings = 32
-		ring.ring_segments = 10
-		_rings.append(_part(ring, COLORS[i], Vector3(0, 0.04, 0)))
+		ring.rings = 48
+		ring.ring_segments = 16
+		_rings.append(_part(ring, Color.WHITE, Vector3(0, 0.04, 0)))
 		fret.add_child(_rings[i])
-		fret.add_child(_part(_prism(0.36, 0.36, 0.0, 0.05, 24), Color(0.07, 0.06, 0.1), Vector3.ZERO))
-		var button := _part(_prism(0.27, 0.22, 0.0, 0.12, 24), COLORS[i].darkened(0.45), Vector3(0, 0.03, 0))
+		fret.add_child(_part(_prism(0.36, 0.36, 0.0, 0.05, 48), Color(0.07, 0.06, 0.1), Vector3.ZERO))
+		var button := _part(_lathe([
+			Vector2(0.27, 0.0), Vector2(0.27, 0.06), Vector2(0.25, 0.1), Vector2(0.2, 0.12), Vector2(0, 0.13),
+		]), Color.WHITE, Vector3(0, 0.03, 0))
 		fret.add_child(button)
 		_buttons.append(button)
 	for i in 6:
@@ -132,9 +152,8 @@ func _ready() -> void:
 		var quad := QuadMesh.new()
 		quad.size = Vector2(3.2, 3.2) if i < 5 else Vector2(11, 4)
 		flash_node.mesh = quad
-		flash_node.position = Vector3(i - 2.0 if i < 5 else 0.0, 0.25, 0)
+		flash_node.position = Vector3(0, 0.25, 0)
 		flash_node.material_override = _material(preload("res://game/flash.gdshader"))
-		flash_node.material_override.set_shader_parameter("color", COLORS[i] if i < 5 else OPEN_COLOR)
 		flash_node.visible = false
 		add_child(flash_node)
 		_flashes.append(flash_node)
@@ -142,18 +161,37 @@ func _ready() -> void:
 		var column := QuadMesh.new()
 		column.size = Vector2(0.95 if i < 5 else 5.2, 3.0)
 		pillar.mesh = column
-		pillar.position = Vector3(flash_node.position.x, 1.5, 0)
+		pillar.position = Vector3(0, 1.5, 0)
 		pillar.material_override = _material(preload("res://game/pillar.gdshader"))
 		pillar.visible = false
 		add_child(pillar)
 		_pillars.append(pillar)
-	if Settings.left_handed:
-		for i in 5:
-			_fret_nodes[i].position.x *= -1
-			_flashes[i].position.x *= -1
-			_pillars[i].position.x *= -1
+	_apply_settings()
 	get_viewport().size_changed.connect(_frame_camera)
+
+
+static func palette(palette_name: String) -> Array[Color]:
+	var colors: Array[Color] = []
+	colors.assign(PALETTES[palette_name].map(func(code: String) -> Color: return Color(code)))
+	return colors
+
+
+func _apply_settings() -> void:
+	_revision = Settings.revision
+	_colors = palette(Settings.palette)
+	for i in 5:
+		var x := (i - 2.0) * (-1.0 if Settings.left_handed else 1.0)
+		for node: Node3D in [_fret_nodes[i], _flashes[i], _pillars[i]]:
+			node.position.x = x
+	_neck.material_override.set_shader_parameter("style", Settings.CHOICES.neck.find(Settings.neck))
+	_neck.material_override.set_shader_parameter("opacity", Settings.neck_opacity)
+	_background.material.set_shader_parameter("scene", Settings.CHOICES.background.find(Settings.background))
+	_background.material.set_shader_parameter("light", Settings.background_light)
 	_frame_camera()
+
+
+func apply_quality() -> void:
+	Quality.apply(get_viewport(), _environment)
 
 
 func _frame_camera() -> void:
@@ -161,17 +199,23 @@ func _frame_camera() -> void:
 	var vertical := dimensions.x < dimensions.y
 	if vertical:
 		_camera.keep_aspect = Camera3D.KEEP_WIDTH
-		_camera.fov = 50
-		_camera.position = Vector3(0, 5.6, 3.2)
-		_camera.look_at(Vector3(0, 0, -3.4))
+		_aim(Vector3(0, 5.6, 3.2), -3.4)
 	else:
 		_camera.keep_aspect = Camera3D.KEEP_HEIGHT
-		_camera.fov = 50
-		_camera.position = Vector3(0, 4.9, 4.7)
-		_camera.look_at(Vector3(0, 0, -3.6))
-	Quality.apply(get_window())
-	_background_view.size = Vector2i((dimensions / BACKGROUND_SHRINK).ceil()).max(Vector2i(16, 16))
+		_aim(Vector3(0, 4.9, 4.7), -3.6)
+	apply_quality()
+	var shrink := STARS_SHRINK if Settings.background == "stars" else BACKGROUND_SHRINK
+	var pixels: Vector2 = get_viewport().get("size") if shrink == STARS_SHRINK else dimensions
+	_background_view.size = Vector2i((pixels / shrink).ceil()).max(Vector2i(16, 16))
 	_background.material.set_shader_parameter("aspect", dimensions.x / dimensions.y)
+
+
+## Places the camera, turning it around the frets as chosen in the settings.
+func _aim(place: Vector3, target: float) -> void:
+	_camera.fov = 50
+	var angle := Settings.camera * (0.28 if Settings.camera > 0.0 else 0.22)
+	_camera.position = place.rotated(Vector3.LEFT, angle)
+	_camera.look_at(Vector3(0, 0, target + Settings.camera * 0.5))
 
 
 ## Lane under a screen point, even if it falls slightly outside the neck.
@@ -204,7 +248,7 @@ func flash(note: Chart.Note) -> void:
 		if note.frets >> i & 1 == 0:
 			continue
 		_phases[i] = 0.0
-		_emit_sparks(i, 10 + engine.multiplier() * 3, 1.0)
+		_emit_sparks(i, roundi((10 + engine.multiplier() * 3) * Settings.sparks), 1.0)
 		if i < 5:
 			_lane_light[i] = 1.0
 			_dim[i] = 0.0
@@ -235,10 +279,13 @@ func _emit_sparks(fret: int, count: int, force: float) -> void:
 func _hit_color(fret: int) -> Color:
 	if engine.active:
 		return STAR_POWER_COLOR
-	return OPEN_COLOR if fret == 5 else COLORS[fret]
+	return OPEN_COLOR if fret == 5 else _colors[fret]
 
 
 func render(time: float, delta: float) -> void:
+	if _revision != Settings.revision:
+		_apply_settings()
+		_placed_at = -INF
 	var speed := LENGTH / Settings.note_speed
 	_clock += delta
 	_spark_material.set_shader_parameter("clock", _clock)
@@ -262,12 +309,12 @@ func render(time: float, delta: float) -> void:
 		var is_down := engine.frets >> i & 1 == 1
 		var button := _buttons[i]
 		button.position.y = lerpf(button.position.y, 0.0 if is_down else 0.06, minf(delta * 30.0, 1.0))
-		button.material_override.albedo_color = COLORS[i].lightened(0.35) if is_down else COLORS[i].darkened(0.45)
+		button.material_override.albedo_color = _colors[i].lightened(0.35) if is_down else _colors[i].darkened(0.45)
 		var shock := pow(1.0 - _phases[i], 2.0)
 		_fret_nodes[i].scale = Vector3.ONE * (1.0 + shock * 0.3 - (0.05 if is_down else 0.0))
 		_dim[i] = move_toward(_dim[i], 0.0, delta * 3.0)
 		_rings[i].material_override.albedo_color = (
-			COLORS[i].lerp(Color.WHITE, shock * 0.8).lerp(Color(0.16, 0.14, 0.2), _dim[i] * 0.9)
+			_colors[i].lerp(Color.WHITE, shock * 0.8).lerp(Color(0.16, 0.14, 0.2), _dim[i] * 0.9)
 		)
 		_lane_light[i] = lerpf(_lane_light[i], 0.3 if is_down else 0.0, minf(delta * 7.0, 1.0))
 	_miss_light = move_toward(_miss_light, 0.0, delta * 2.0)
@@ -291,11 +338,13 @@ func render(time: float, delta: float) -> void:
 		_flashes[i].material_override.set_shader_parameter("color", _hit_color(i))
 		_pillars[i].material_override.set_shader_parameter("color", _hit_color(i))
 		_pillars[i].material_override.set_shader_parameter("phase", _phases[i])
+		for node in [_flashes[i], _pillars[i]]:
+			node.material_override.set_shader_parameter("strength", Settings.hit_effects)
 		_flashes[i].material_override.set_shader_parameter("phase", _phases[i])
 
 	_warm_up -= 1
 	# Held notes keep throwing sparks, at the same rate whatever the frame rate.
-	_spark_debt = _spark_debt + delta * 26.0 if not held.is_empty() else 0.0
+	_spark_debt = _spark_debt + delta * 26.0 * Settings.sparks if not held.is_empty() else 0.0
 	while _spark_debt >= 1.0:
 		_spark_debt -= 1.0
 		for i: int in held:
@@ -309,9 +358,11 @@ func render(time: float, delta: float) -> void:
 	if Settings.left_handed:
 		lights.reverse()
 		colors.reverse()
+	if not Settings.lane_light:
+		lights.fill(0.0)
 	neck.set_shader_parameter("lane_light", lights)
 	neck.set_shader_parameter("lane_color", colors)
-	neck.set_shader_parameter("miss", _miss_light)
+	neck.set_shader_parameter("miss", _miss_light if Settings.miss_light else 0.0)
 	neck.set_shader_parameter("scroll_offset", time * speed)
 	neck.set_shader_parameter("star_power", _star_power_glow)
 	neck.set_shader_parameter("beat", beat)
@@ -328,7 +379,7 @@ func _place_all(time: float, speed: float) -> void:
 		_first_line += 1
 	for i in range(_first_line, _lines.size()):
 		var z: float = (time - _lines[i][0]) * speed
-		if z < far:
+		if z < far or not Settings.beat_lines:
 			break
 		var strong: bool = _lines[i][1]
 		_place(
@@ -361,7 +412,7 @@ func _place_note(i: int, note: Chart.Note, z: float, time: float, speed: float) 
 		if note.frets >> t & 1 == 0:
 			continue
 		var x := 0.0 if t == 5 else _fret_nodes[t].position.x
-		var color := OPEN_COLOR if t == 5 else COLORS[t]
+		var color := OPEN_COLOR if t == 5 else _colors[t]
 		if engine.active:
 			color = STAR_POWER_COLOR
 		if note.lengths[t] > 0:
@@ -393,14 +444,15 @@ func _place_note(i: int, note: Chart.Note, z: float, time: float, speed: float) 
 			base = Color(0.1, 0.09, 0.14)
 		if missed:
 			base = base.darkened(0.6)
-		_place("bases", Vector3(x, 0, z), Vector3.ONE, base)
-		_place("stars" if in_star_power else "bodies", Vector3(x, 0, z), Vector3.ONE, color)
+		var dimensions := Vector3.ONE * Settings.note_size
+		_place("bases", Vector3(x, 0, z), dimensions, base)
+		_place("stars" if in_star_power else "bodies", Vector3(x, 0, z), dimensions, color)
 		# Cap: small and dark is a strum, large and white a HOPO, large and black a tap.
 		var cap_color := Color.WHITE if hopo else Color(0.05, 0.04, 0.08)
 		if missed:
 			cap_color = cap_color.darkened(0.6)
 		var cap_width := 1.35 if hopo or tap else 0.6
-		_place("caps", Vector3(x, 0, z), Vector3(cap_width, 1, cap_width), cap_color)
+		_place("caps", Vector3(x, 0, z), Vector3(cap_width, 1, cap_width) * dimensions, cap_color)
 
 
 func _place(layer_name: String, place: Vector3, scale_factor: Vector3, color: Color) -> void:
@@ -457,7 +509,9 @@ static func _part(mesh_shape: Mesh, color: Color, place: Vector3) -> MeshInstanc
 	var piece := MeshInstance3D.new()
 	var material := StandardMaterial3D.new()
 	material.albedo_color = color
-	material.roughness = 0.5
+	material.roughness = 0.3
+	material.rim_enabled = true
+	material.rim = 0.5
 	piece.mesh = mesh_shape
 	piece.material_override = material
 	piece.position = place
@@ -468,6 +522,26 @@ static func _box(dimensions: Vector3) -> BoxMesh:
 	var box := BoxMesh.new()
 	box.size = dimensions
 	return box
+
+
+## Round piece from its outline: points (radius, height) from bottom to top.
+static func _lathe(outline: Array[Vector2], sides := 40) -> ArrayMesh:
+	var s := SurfaceTool.new()
+	s.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in outline.size():
+		var before := outline[maxi(i - 1, 0)]
+		var slope := outline[mini(i + 1, outline.size() - 1)] - before
+		for k in sides + 1:
+			var around := Vector3(sin(TAU * k / sides), 0, -cos(TAU * k / sides))
+			s.set_normal((around * slope.y + Vector3.DOWN * slope.x).normalized())
+			s.add_vertex(around * outline[i].x + Vector3.UP * outline[i].y)
+	for i in outline.size() - 1:
+		for k in sides:
+			var a := i * (sides + 1) + k
+			var b := a + sides + 1
+			for index: int in [a, a + 1, b, a + 1, b + 1, b]:
+				s.add_index(index)
+	return s.commit()
 
 
 ## Prism between two heights. An "inset" below 1 turns it into a star.

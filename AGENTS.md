@@ -23,7 +23,7 @@ Godot sale sin error aunque un script falle: busca `SCRIPT ERROR` en lo que escr
 | --- | --- |
 | `core` | Lectores (`.chart`, `.mid`, `.sng`), mapa de tempo, biblioteca de canciones y reglas. Sin pantalla ni sonido, para poder probarlo |
 | `game` | La partida: `game_session.gd` une música, reglas y controles; `stage.gd` es el mástil en 3D; `hud.gd`, los puntos; `music_player.gd`, el audio y el reloj |
-| `ui` | Menús, ajustes, textos en español e inglés, calibrador y puente con JavaScript |
+| `ui` | Menús, textos en español e inglés, calibrador y puente con JavaScript. `settings.gd` guarda las preferencias; `settings_screen.gd` es su pantalla, `widgets.gd` sus controles y `preview.gd` el mástil en directo |
 | `songs`, `audio` | Generados por `tools/generate_songs.py` |
 | `tests` | `run.gd`: cada función `test_…` es una prueba |
 
@@ -32,6 +32,7 @@ Godot sale sin error aunque un script falle: busca `SCRIPT ERROR` en lo que escr
 - Código en inglés: nombres, comentarios, archivos y pruebas. Documentación, commits y pull requests, en español. Sin atribuciones a una IA.
 - Cada texto va en los dos idiomas, en `ui/texts.gd`.
 - Un cambio en `core` lleva su prueba.
+- Una preferencia nueva va en `Settings` (variable, `_names` y, si tiene límites, `RANGES` o `CHOICES`) y en su sección de `settings_screen.gd`. Quien la use debe leerla en cada fotograma o cuando cambie `Settings.revision`.
 - Solo GDScript y el renderizador Compatibility: es lo que se exporta a web.
 - Nada de lo que abre el usuario sale de su dispositivo.
 
@@ -44,7 +45,7 @@ Godot sale sin error aunque un script falle: busca `SCRIPT ERROR` en lo que escr
   - `stage.gd` coloca las notas un poco por adelantado y mueve el grupo entero; solo las recoloca si algo cambia. El tamaño según la distancia, los cortes de las notas largas y el vuelo de las chispas los calculan los sombreadores.
   - El fondo se pinta a un octavo de resolución.
   - Cada pieza de `hud.gd` se redibuja solo cuando cambia lo que enseña, y los textos se animan con la escala: cada tamaño de letra nuevo hay que generarlo.
-  - `quality.gd` baja el suavizado y la resolución del 3D si la partida no llega a 48 fps.
+  - `quality.gd` decide el suavizado, la resolución y el resplandor del 3D. En automático los baja si la partida no llega a 48 fps, y recuerda dónde se quedó. En cualquier calidad limita la memoria que ocupa la imagen.
   - Los primeros fotogramas dibujan de todo, invisible, para que los sombreadores se compilen antes de la primera nota.
 - **Canciones incluidas**: hay que apuntarlas en `Library.BUNDLED`, y sus `.chart` y `.ini` entran en la exportación por `include_filter`.
 - **Márgenes y puntos**: constantes al principio de `core/rhythm_engine.gd`. Puntos, multiplicador, Star Power y estrellas siguen el [manual de Clone Hero](https://wiki.clonehero.net/books/clone-hero-manual/page/how-to-play). El manual no da el margen de acierto: los ±70 ms son una elección nuestra.

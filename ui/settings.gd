@@ -17,6 +17,25 @@ const DEFAULTS := {
 	"pause": ["key:4194305", "button:6"],
 }
 
+## Limits of the numeric preferences.
+const RANGES := {
+	"note_speed": [0.6, 3.0], "calibration": [-300, 500],
+	"music_volume": [0.0, 1.0], "effects_volume": [0.0, 1.0], "instrument_volume": [0.0, 1.0],
+	"resolution": [0.5, 2.0], "antialiasing": [0, 3],
+	"note_size": [0.8, 1.3], "camera": [-1.0, 1.0], "neck_opacity": [0.2, 1.0],
+	"hit_effects": [0.0, 1.5], "sparks": [0.0, 2.0], "background_light": [0.0, 1.5],
+	"hud_size": [0.7, 1.4],
+}
+## Values allowed for the preferences that are chosen from a list.
+const CHOICES := {
+	"quality": ["auto", "low", "medium", "high", "ultra", "custom"],
+	"palette": ["classic", "colorblind", "neon", "pastel", "fire"],
+	"neck": ["night", "wood", "carbon", "grid"],
+	"background": ["spotlights", "aurora", "stars", "plain"],
+}
+## Value of each preference before reading the file.
+static var _defaults := {}
+
 static var note_speed := 1.5  # seconds each note stays in view before it must be played
 static var calibration := 0  # milliseconds
 static var music_volume := 1.0
@@ -24,30 +43,107 @@ static var effects_volume := 1.0
 static var left_handed := false
 static var strumless := false
 static var language := ""
+## "custom" uses the three values that follow; the others are in Quality.
+static var quality := "auto"
+static var auto_level := -1  # where "auto" settled; -1 if it isn't known yet
+static var resolution := 1.0  # share of the screen's own, for the 3D image
+static var antialiasing := 2  # Viewport.MSAA
+static var bloom := true
+static var show_fps := false
+static var palette := "classic"
+static var note_size := 1.0
+static var camera := 0.0  # from -1, low and close to the neck, to 1, seen from above
+static var neck := "night"
+static var neck_opacity := 0.95
+static var beat_lines := true
+static var hit_effects := 1.0
+static var sparks := 1.0
+static var lane_light := true
+static var miss_light := true
+static var background := "spotlights"
+static var background_light := 1.0
+static var hud_size := 1.0
+static var show_score := true
+static var show_progress := true
+static var show_notices := true
+static var show_timing := true
+static var show_offset := false
+static var instrument_volume := 1.0
+static var miss_sound := true
+static var mute_on_miss := true
+static var auto_star_power := false
+static var vibration := false
 static var controls: Dictionary = DEFAULTS.duplicate(true)
+
+## Goes up with every change, so whoever shows something knows when to update it.
+static var revision := 0
 
 static var _config := ConfigFile.new()
 
 
+static func _names() -> Array:
+	if _defaults.is_empty():
+		for key: String in [
+			"note_speed", "calibration", "music_volume", "effects_volume", "left_handed", "strumless",
+			"language", "quality", "auto_level", "resolution", "antialiasing", "bloom", "show_fps", "palette",
+			"note_size", "camera", "neck", "neck_opacity", "beat_lines", "hit_effects", "sparks",
+			"lane_light", "miss_light", "background", "background_light", "hud_size", "show_score",
+			"show_progress", "show_notices", "show_timing", "show_offset", "instrument_volume",
+			"miss_sound", "mute_on_miss", "auto_star_power", "vibration",
+		]:
+			_defaults[key] = read(key)
+		_defaults.strumless = DisplayServer.is_touchscreen_available()
+	return _defaults.keys()
+
+
+static func default_for(key: String) -> Variant:
+	return _defaults[key]
+
+
+static func read(key: String) -> Variant:
+	return (Settings as Script).get(key)
+
+
+## Changes a preference and saves it. Values that make no sense are ignored or limited.
+static func write(key: String, value: Variant) -> void:
+	_assign(key, value)
+	save_all()
+
+
+static func _assign(key: String, value: Variant) -> void:
+	var current: Variant = read(key)
+	if current is float and value is int:
+		value = float(value)
+	if typeof(value) != typeof(current) or CHOICES.has(key) and value not in CHOICES[key]:
+		return
+	if RANGES.has(key):
+		value = clamp(value, RANGES[key][0], RANGES[key][1])
+	(Settings as Script).set(key, value)
+
+
+static func reset(keys: Array) -> void:
+	for key: String in keys:
+		_assign(key, _defaults[key])
+	save_all()
+
+
 static func load_all() -> void:
 	_config.load(PATH)
-	note_speed = clampf(_config.get_value("game", "note_speed", note_speed), 0.6, 3.0)
-	calibration = clampi(_config.get_value("game", "calibration", calibration), -300, 500)
-	music_volume = clampf(_config.get_value("game", "music_volume", music_volume), 0.0, 1.0)
-	effects_volume = clampf(_config.get_value("game", "effects_volume", effects_volume), 0.0, 1.0)
-	left_handed = _config.get_value("game", "left_handed", left_handed)
-	strumless = _config.get_value("game", "strumless", DisplayServer.is_touchscreen_available())
-	language = _config.get_value("game", "language", "")
+	for key: String in _names():
+		_assign(key, _config.get_value("game", key, _defaults[key]))
 	for action in ACTIONS:
 		controls[action] = _config.get_value("controls", action, DEFAULTS[action]).duplicate()
 	if language == "":
 		language = "es" if OS.get_locale_language() in ["es", "ca", "gl", "eu"] else "en"
+	Quality.reset(auto_level)
 	apply()
 
 
 static func apply() -> void:
 	TranslationServer.set_locale(language)
+	revision += 1
 	_set_bus_volume("Music", music_volume)
+	_set_bus_volume("Instrument", instrument_volume)
 	_set_bus_volume("Effects", effects_volume * 0.7)
 
 
@@ -56,7 +152,7 @@ static func _set_bus_volume(bus: String, value_text: float) -> void:
 
 
 static func save_all() -> void:
-	for key: String in ["note_speed", "calibration", "music_volume", "effects_volume", "left_handed", "strumless", "language"]:
+	for key: String in _names():
 		_config.set_value("game", key, (Settings as Script).get(key))
 	for action in ACTIONS:
 		_config.set_value("controls", action, controls[action])

@@ -326,7 +326,7 @@ func test_import_zip_and_sng() -> void:
 	equals(r.error, "", "zip without error")
 	equals(r.saved.size(), 1, "one song in the zip")
 	equals(FileAccess.get_file_as_bytes(r.saved[0] + "/song.ogg"), files["song.ogg"], "zip audio")
-	Library.remove_button(r.saved[0])
+	Library.remove(r.saved[0])
 	equals(DirAccess.dir_exists_absolute(r.saved[0]), false, "removed")
 
 	var s := StreamPeerBuffer.new()
@@ -361,7 +361,7 @@ func test_import_zip_and_sng() -> void:
 	equals(r.error, "", "sng without error")
 	equals(FileAccess.get_file_as_bytes(r.saved[0] + "/song.ogg"), files["song.ogg"], "sng audio")
 	equals(Song.open_song(r.saved[0], DirAccess.get_files_at(r.saved[0])).title, "Canción Ñ", "sng title")
-	Library.remove_button(r.saved[0])
+	Library.remove(r.saved[0])
 
 
 func test_import_errors() -> void:
@@ -371,17 +371,42 @@ func test_import_errors() -> void:
 	equals(Library.import_files({"song.ogg": PackedByteArray([1])}).error, "ERROR_NO_NOTES", "no notes")
 
 
+## Stored preferences that make no sense are ignored or limited.
+func test_settings_limits() -> void:
+	Settings._names()
+	for test_case: Array in [
+		["note_size", 9.0, 1.3], ["note_size", 1, 1.0], ["note_size", "big", 1.0],
+		["palette", "neon", "neon"], ["palette", "unknown", "neon"], ["bloom", 3, true],
+	]:
+		Settings._assign(test_case[0], test_case[1])
+		equals(Settings.read(test_case[0]), test_case[2], "%s = %s" % [test_case[0], test_case[1]])
+	for key: String in ["note_size", "palette"]:
+		Settings._assign(key, Settings._defaults[key])
+	equals(Settings.palette, "classic", "default palette")
+
+
+## Even at the highest quality the 3D image fits in a phone's memory.
+func test_quality_memory() -> void:
+	for quality: String in Settings.CHOICES.quality:
+		Settings.quality = quality
+		for pixels: float in [300e3, 3e6, 8.3e6]:
+			var samples := pixels * pow(Quality.scale_for(pixels), 2) * pow(2.0, Quality.current()[0])
+			equals(samples < Quality.MAX_SAMPLES * 1.01, true, "%s with %d pixels" % [quality, pixels])
+	Settings.quality = "auto"
+
+
 ## Quality goes down while it helps, and comes back if the device just limits the frame rate.
 func test_quality() -> void:
 	# Frame time at each level, and the level it should settle at.
 	for test_case: Array in [
-		[[0.016, 0.016, 0.016, 0.016], 0],
-		[[0.033, 0.016, 0.016, 0.016], 1],
-		[[0.080, 0.060, 0.040, 0.020], 3],
-		[[0.080, 0.070, 0.060, 0.050], 3],
-		[[0.033, 0.033, 0.033, 0.033], 0],
+		[[0.016, 0.016, 0.016, 0.016, 0.016], 0],
+		[[0.033, 0.016, 0.016, 0.016, 0.016], 1],
+		[[0.040, 0.035, 0.030, 0.020, 0.016], 3],
+		[[0.080, 0.060, 0.040, 0.020, 0.016], 3],
+		[[0.080, 0.070, 0.060, 0.050, 0.040], 4],
+		[[0.033, 0.033, 0.033, 0.033, 0.033], 0],
 	]:
-		Quality.reset()
+		Quality.reset(0)
 		var quality := Quality.new()
 		for i in 1000:
 			quality.watch(test_case[0][Quality.level])

@@ -80,7 +80,7 @@ static func import_files(files: Dictionary[String, PackedByteArray]) -> Dictiona
 			var song := Song.open_song(folder, DirAccess.get_files_at(folder))
 			result.error = song.error
 		if result.error != "":
-			remove_button(folder)
+			remove(folder)
 		else:
 			result.saved.append(folder)
 	if result.saved.is_empty() and result.error == "":
@@ -119,7 +119,7 @@ static func _open_zip(
 	DirAccess.remove_absolute(temp_path)
 
 
-static func remove_button(folder: String) -> void:
+static func remove(folder: String) -> void:
 	if not folder.begins_with(USER_SONGS + "/"):
 		return
 	for entry_name in DirAccess.get_files_at(folder):
