@@ -3,6 +3,7 @@ render_mode unshaded, blend_add, depth_test_disabled, cull_disabled, shadows_dis
 
 uniform vec4 color : source_color = vec4(1.0);
 uniform float phase = 1.0;
+uniform float strength = 1.0;
 
 void vertex() {
 	// Always facing the camera.
@@ -19,5 +20,5 @@ void fragment() {
 	float rays = pow(abs(sin(atan(p.y, p.x) * 4.0 + phase * 1.5)), 8.0) * exp(-r * 2.4) * left * 1.8;
 	float glow = exp(-r * r * 5.0) * left;
 	float life = left * smoothstep(1.0, 0.75, r);
-	ALBEDO = (color.rgb * (halo + rays + glow) + vec3(1.0) * core) * life;
+	ALBEDO = (color.rgb * (halo + rays + glow) + vec3(1.0) * core) * life * strength;
 }

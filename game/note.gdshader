@@ -11,5 +11,10 @@ void vertex() {
 
 void fragment() {
 	ALBEDO = COLOR.rgb;
-	ROUGHNESS = 0.45;
+	ROUGHNESS = 0.28;
+	// Gloss: a soft edge and the reflection of a light panel above the stage.
+	vec3 mirrored = (INV_VIEW_MATRIX * vec4(reflect(-VIEW, NORMAL), 0.0)).xyz;
+	float panel = smoothstep(0.50, 0.62, mirrored.y) * smoothstep(0.86, 0.74, mirrored.y);
+	float edge = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
+	EMISSION = COLOR.rgb * 0.12 + vec3(0.9, 0.95, 1.0) * (panel * 0.28 + edge * 0.18) * (0.25 + 0.75 * max(COLOR.r, max(COLOR.g, COLOR.b)));
 }

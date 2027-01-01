@@ -43,6 +43,7 @@ var message_point := Vector2.ZERO
 
 var _font := Style.font_for(700)
 var _progress_bar := ColorRect.new()
+var _track: ColorRect
 var _score_part := Part.new(_paint_score)
 var _ring_part := Part.new(_paint_ring)
 var _number_part := Part.new(_paint_number)
@@ -50,6 +51,7 @@ var _wave_part := Part.new(_paint_wave)
 var _power_part := Part.new(_paint_power)
 var _judgement_part := Part.new(_paint_judgement)
 var _notice_part := Part.new(_paint_notice)
+var _fps_part := Part.new(_paint_fps)
 var _notice := ""
 var _notice_life := 0.0
 var _bump := 0.0
@@ -57,6 +59,7 @@ var _shown := 1
 var _judgement := ""
 var _judgement_color := BONE
 var _judgement_life := 0.0
+var _offset := 0  # milliseconds
 var _last_streak := 0
 
 
@@ -68,12 +71,14 @@ func _ready() -> void:
 	track.set_anchors_and_offsets_preset(PRESET_TOP_WIDE)
 	track.offset_bottom = 4
 	add_child(track)
+	_track = track
 	_progress_bar.color = BONE
 	add_child(_progress_bar)
 	for bar: ColorRect in [track, _progress_bar]:
 		bar.mouse_filter = MOUSE_FILTER_IGNORE
 	for part: Part in [
 		_score_part, _ring_part, _wave_part, _number_part, _power_part, _notice_part, _judgement_part,
+		_fps_part,
 	]:
 		add_child(part)
 
@@ -85,6 +90,7 @@ func notify_player(text_value: String) -> void:
 
 ## Says how accurate a hit was. Legato notes fretted early are fine, so they aren't told off.
 func judge(offset: float, legato: bool) -> void:
+	_offset = roundi(offset * 1000)
 	if absf(offset) <= PERFECT:
 		_judge("PERFECT", Color("fde047"))
 	elif absf(offset) <= GOOD or legato and offset < 0.0:
@@ -94,6 +100,7 @@ func judge(offset: float, legato: bool) -> void:
 
 
 func judge_miss() -> void:
+	_offset = 0
 	_judge("MISS", Color("f87171"))
 
 
@@ -115,33 +122,43 @@ func render(delta: float) -> void:
 	_notice_life = maxf(_notice_life - delta, 0.0)
 	_bump = maxf(_bump - delta * 4.0, 0.0)
 
+	var zoom := Vector2.ONE * Settings.hud_size
+	_track.visible = Settings.show_progress
+	_progress_bar.visible = Settings.show_progress
+	_fps_part.visible = Settings.show_fps
+	if Settings.show_fps:
+		_fps_part.position = Vector2(size.x - 12, 24)
+		_fps_part.refresh(int(Engine.get_frames_per_second()))
 	_progress_bar.size = Vector2(roundf(size.x * progress), 4)
-	_score_part.position = Vector2(24, 92) if _is_portrait() else Vector2(
+	_score_part.visible = Settings.show_score
+	_score_part.scale = zoom
+	_score_part.position = Vector2(24, 76 + 34 * Settings.hud_size) if _is_portrait() else Vector2(
 		maxf(size.x * 0.5 - minf(size.y * 0.78, size.x * 0.38) - 110, 24), size.y * 0.5)
 	_score_part.refresh([int(engine.score), int(engine.stars() * 50), engine.streak])
 
 	var center := _multiplier_center()
 	for part: Part in [_ring_part, _number_part, _wave_part, _power_part]:
 		part.position = center
+		part.scale = zoom
 	var level := [engine.multiplier(), engine.active, mini(engine.streak / 10, 3)]
 	_ring_part.refresh(level + [_filled_count()])
 	_number_part.refresh(level)
-	_number_part.scale = Vector2.ONE * (1.0 + _bump * 0.55)
+	_number_part.scale = zoom * (1.0 + _bump * 0.55)
 	_wave_part.visible = _bump > 0.0
 	_wave_part.refresh(level)
-	_wave_part.scale = Vector2.ONE * (1.0 + (1.0 - _bump) * 0.95)
+	_wave_part.scale = zoom * (1.0 + (1.0 - _bump) * 0.95)
 	_wave_part.modulate.a = _bump
 	_power_part.refresh([int(engine.star_power * 200), _power_ready()])
 	_power_part.modulate.a = 0.85 + 0.15 * sin(Time.get_ticks_msec() * 0.008) if _power_ready() else 0.7
 
 	# It pops in large and settles at once.
 	var pop := pow(maxf(_judgement_life - 0.75, 0.0) * 4.0, 2.0)
-	_judgement_part.visible = _judgement_life > 0.0
+	_judgement_part.visible = _judgement_life > 0.0 and Settings.show_timing
 	_judgement_part.position = message_point
-	_judgement_part.scale = Vector2.ONE * ((0.7 if _is_portrait() else 1.0) + pop * 0.35)
+	_judgement_part.scale = zoom * ((0.7 if _is_portrait() else 1.0) + pop * 0.35)
 	_judgement_part.modulate.a = minf(_judgement_life * 2.5, 1.0)
-	_judgement_part.refresh(_judgement)
-	_notice_part.visible = _notice_life > 0.0
+	_judgement_part.refresh([_judgement, _offset if Settings.show_offset else 0])
+	_notice_part.visible = _notice_life > 0.0 and Settings.show_notices
 	_notice_part.position = Vector2(size.x * 0.5, size.y * (0.33 if _is_portrait() else 0.27))
 	_notice_part.modulate.a = minf(_notice_life * 2.0, 1.0)
 	_notice_part.refresh(_notice)
@@ -149,7 +166,8 @@ func render(delta: float) -> void:
 
 ## Area that activates Star Power when touched: the bar and its multiplier.
 func star_power_area() -> Rect2:
-	return Rect2(_multiplier_center() - Vector2(75, 75), Vector2(150, 190))
+	var zoom := Settings.hud_size
+	return Rect2(_multiplier_center() - Vector2(75, 75) * zoom, Vector2(150, 190) * zoom)
 
 
 func _is_portrait() -> bool:
@@ -158,7 +176,7 @@ func _is_portrait() -> bool:
 
 func _multiplier_center() -> Vector2:
 	if _is_portrait():
-		return Vector2(size.x - 70, 128)
+		return Vector2(size.x - 12 - 58 * Settings.hud_size, 76 + 52 * Settings.hud_size)
 	return Vector2(size.x * 0.5 + minf(size.y * 0.78, size.x * 0.38), size.y * 0.56)
 
 
@@ -217,6 +235,14 @@ func _paint_power(part: Part) -> void:
 
 func _paint_judgement(part: Part) -> void:
 	_draw_centered(part, Vector2.ZERO, tr(_judgement), 34, _judgement_color)
+	if Settings.show_offset and _offset:
+		_draw_centered(part, Vector2(0, 24), "%+d ms" % _offset, 18, _judgement_color)
+
+
+func _paint_fps(part: Part) -> void:
+	var text_value := "%d fps" % Engine.get_frames_per_second()
+	var width := _font.get_string_size(text_value, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
+	_draw_text(part, Vector2(-width, 0), text_value, 15)
 
 
 func _paint_notice(part: Part) -> void:

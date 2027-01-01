@@ -138,4 +138,5 @@ func _longest() -> AudioStreamPlayer:
 
 ## Turns the player's instrument down on a miss and back up on a hit.
 func set_instrument_audible(audible: bool) -> void:
-	AudioServer.set_bus_volume_db(AudioServer.get_bus_index("Instrument"), 0.0 if audible else -30.0)
+	var volume := linear_to_db(maxf(Settings.instrument_volume, 0.0001))
+	AudioServer.set_bus_volume_db(AudioServer.get_bus_index("Instrument"), volume if audible else volume - 30.0)

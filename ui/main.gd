@@ -210,10 +210,6 @@ func _fill_detail(panel: PanelContainer) -> void:
 	column.add_child(play_button)
 	column.add_child(Style.button("DEMO", begin.bind(true)))
 
-	var mode := CheckButton.new()
-	mode.text = "STRUMLESS"
-	mode.button_pressed = Settings.strumless
-	column.add_child(mode)
 	var help := Style.label("", 15, Style.DIM)
 	column.add_child(help)
 	var explain := func() -> void:
@@ -225,12 +221,13 @@ func _fill_detail(panel: PanelContainer) -> void:
 				text_value += " · " + tr("STRUM_KEY") % Settings.key_for("strum_down")
 			help.text += "\n" + text_value + " · Star Power: " + Settings.key_for("star_power")
 	explain.call()
-	mode.toggled.connect(
+	var mode := Widgets.Toggle.new("STRUMLESS", Settings.strumless,
 		func(active: bool) -> void:
-			Settings.strumless = active
-			Settings.save_all()
+			Settings.write("strumless", active)
 			explain.call()
 	)
+	column.add_child(mode)
+	column.move_child(mode, help.get_index())
 
 	var record := Settings.record(song, track)
 	if record:
@@ -244,7 +241,7 @@ func _fill_detail(panel: PanelContainer) -> void:
 				if remove_button.text == "REMOVE":
 					remove_button.text = "REMOVE_CONFIRM"
 					return
-				Library.remove_button(song.folder)
+				Library.remove(song.folder)
 				songs.erase(song)
 				show_songs()
 		)
@@ -415,144 +412,9 @@ func show_result(song: Song, track: Chart.Track, engine: RhythmEngine) -> void:
 # --- Settings -------------------------------------------------------------
 
 func show_settings() -> void:
-	var page := _page(640)
-	var column: VBoxContainer = page[1]
-	var header := HBoxContainer.new()
-	var title := Style.title("SETTINGS")
-	title.size_flags_horizontal = SIZE_EXPAND_FILL
-	header.add_child(title)
-	var go_back := Style.button("BACK", show_songs)
-	header.add_child(go_back)
-	column.add_child(header)
-
-	# Further right is faster: notes stay in view for less time.
-	_add_slider(column, "NOTE_SPEED", 0.7, 2.5, 0.1, 3.2 - Settings.note_speed,
-		func(v: float) -> String: return "%.1f s" % (3.2 - v),
-		func(v: float) -> void: Settings.note_speed = 3.2 - v)
-	_add_slider(column, "AUDIO_DELAY", -100, 400, 5, Settings.calibration,
-		func(v: float) -> String: return "%d ms" % v,
-		func(v: float) -> void: Settings.calibration = int(v))
-	column.add_child(Style.button("CALIBRATE", _calibrate))
-	var percentage := func(v: float) -> String: return "%d %%" % (v * 100)
-	_add_slider(column, "MUSIC_VOLUME", 0, 1, 0.05, Settings.music_volume, percentage,
-		func(v: float) -> void: Settings.music_volume = v)
-	_add_slider(column, "EFFECTS_VOLUME", 0, 1, 0.05, Settings.effects_volume, percentage,
-		func(v: float) -> void: Settings.effects_volume = v)
-	var left_handed := CheckButton.new()
-	left_handed.text = "LEFT_HANDED"
-	left_handed.button_pressed = Settings.left_handed
-	left_handed.toggled.connect(
-		func(active: bool) -> void:
-			Settings.left_handed = active
-			Settings.save_all()
-	)
-	column.add_child(left_handed)
-	column.add_child(Style.label("LANGUAGE", 18))
-	var names: Array[String] = ["Español", "English"]
-	column.add_child(_options(names, names[0 if Settings.language == "es" else 1],
-		func(value_text: String) -> void:
-			Settings.language = "es" if value_text == "Español" else "en"
-			Settings.save_all()
-			show_settings()))
-
-	column.add_child(Style.label("CONTROLS", 24, Style.BONE, 700))
-	column.add_child(Style.label("CONTROLS_HELP", 16, Style.DIM))
-	for action in Settings.ACTIONS:
-		var button := Button.new()
-		button.custom_minimum_size.y = 46
-		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		button.text = _control_text(action)
-		button.pressed.connect(
-			func() -> void:
-				var capture := InputCapture.new()
-				button.text = "%s:  %s" % [tr(action), tr("PRESS_ANY")]
-				capture.captured.connect(
-					func(code: String) -> void:
-						Settings.bind_control(action, code)
-						show_settings.call_deferred()
-				)
-				button.add_child(capture)
-		)
-		column.add_child(button)
-	column.add_child(Style.button("RESET_CONTROLS",
-		func() -> void:
-			Settings.reset_controls()
-			show_settings()))
-	var scroll := 0
-	if _screen and _screen.name == "Settings":
-		scroll = (_screen as ScrollContainer).scroll_vertical
-	_switch_to(page[0], "Settings")
-	if scroll:
-		await get_tree().process_frame
-		await get_tree().process_frame
-		if is_instance_valid(page[0]):
-			page[0].scroll_vertical = scroll
-
-
-func _control_text(action: String) -> String:
-	return "%s:  %s" % [tr(action), " · ".join(Settings.controls[action].map(Settings.control_name))]
-
-
-func _add_slider(
-	column: Control, entry_name: String, minimum: float, maximum: float, step_size: float, value_text: float,
-	show_value: Callable, on_change: Callable
-) -> void:
-	var block := VBoxContainer.new()
-	column.add_child(block)
-	var row := HBoxContainer.new()
-	block.add_child(row)
-	var label := Style.label(entry_name)
-	label.size_flags_horizontal = SIZE_EXPAND_FILL
-	row.add_child(label)
-	var figure := Style.label(show_value.call(value_text), 18, Style.ACCENT, 600)
-	figure.autowrap_mode = TextServer.AUTOWRAP_OFF
-	row.add_child(figure)
-	var bar := HSlider.new()
-	bar.min_value = minimum
-	bar.max_value = maximum
-	bar.step = step_size
-	bar.value = value_text
-	bar.custom_minimum_size.y = 34
-	bar.value_changed.connect(
-		func(v: float) -> void:
-			figure.text = show_value.call(v)
-			on_change.call(v)
-			Settings.save_all()
-	)
-	block.add_child(bar)
-
-
-func _calibrate() -> void:
-	var calibrator := Calibrator.new()
-	calibrator.finished.connect(
-		func(milliseconds: int, reliable: bool) -> void:
-			if reliable:
-				Settings.calibration = clampi(milliseconds, -100, 400)
-				Settings.save_all()
-				notify_player(tr("CALIBRATE_OK") % Settings.calibration)
-			else:
-				notify_player("CALIBRATE_UNEVEN", true)
-			show_settings()
-	)
-	_switch_to(calibrator, "Calibrator")
-
-
-## Waits for the next key, button or axis and returns its control code.
-class InputCapture:
-	extends Node
-	signal captured(code: String)
-	var _since := Time.get_ticks_msec()
-
-	func _input(event: InputEvent) -> void:
-		if event is InputEventJoypadMotion and absf(event.axis_value) < 0.7:
-			return
-		if event is InputEventJoypadMotion and Time.get_ticks_msec() - _since < 300:
-			return  # an axis that rests at one end
-		if event is InputEventKey or event is InputEventJoypadButton or event is InputEventJoypadMotion:
-			get_viewport().set_input_as_handled()
-			if event is InputEventJoypadMotion or event.is_pressed() and not event.is_echo():
-				set_process_input(false)
-				captured.emit(Settings.code(event))
+	var screen := SettingsScreen.new()
+	screen.closed.connect(show_songs)
+	_switch_to(screen, "Settings")
 
 
 class Logo:
@@ -562,12 +424,13 @@ class Logo:
 		custom_minimum_size = Vector2(200, 84)
 
 	func _draw() -> void:
+		var colors := Stage.palette(Settings.palette)
 		var letter := Style.font_for(700)
 		draw_string(letter, Vector2(0, 40), "Trastea", HORIZONTAL_ALIGNMENT_LEFT, -1, 44, Style.BONE)
 		var width := letter.get_string_size("Trastea", HORIZONTAL_ALIGNMENT_LEFT, -1, 44).x
 		for i in 5:
 			var x := width * (i + 0.5) / 5
-			draw_rect(Rect2(x - width * 0.085, 52, width * 0.17, 6), Stage.COLORS[i])
+			draw_rect(Rect2(x - width * 0.085, 52, width * 0.17, 6), colors[i])
 		draw_string(Style.font_for(400), Vector2(0, 80), tr("TAGLINE"), HORIZONTAL_ALIGNMENT_LEFT, size.x, 15, Style.DIM)
 
 

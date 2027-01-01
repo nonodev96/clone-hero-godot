@@ -44,7 +44,7 @@ static func build_theme() -> Theme:
 	t.default_font = font_for(400)
 	t.default_font_size = 18
 	t.set_color("font_color", "Label", BONE)
-	for kind: String in ["Button", "CheckButton", "OptionButton"]:
+	for kind: String in ["Button"]:
 		t.set_font("font", kind, font_for(600))
 		t.set_stylebox("normal", kind, box(PANEL_RAISED))
 		t.set_stylebox("hover", kind, box(PANEL_RAISED.lightened(0.08)))
@@ -61,17 +61,11 @@ static func build_theme() -> Theme:
 		t.set_color("font_pressed_color", kind, BACKGROUND)
 		t.set_color("font_hover_pressed_color", kind, BACKGROUND)
 		t.set_color("font_disabled_color", kind, DIM)
-	for state: String in ["normal", "hover", "pressed", "hover_pressed"]:
-		t.set_stylebox(state, "CheckButton", box(Color.TRANSPARENT, 10, 0))
-	for color: String in ["font_pressed_color", "font_hover_pressed_color"]:
-		t.set_color(color, "CheckButton", BONE)
-	t.set_icon("checked", "CheckButton", preload("res://ui/switch_on.svg"))
-	t.set_icon("unchecked", "CheckButton", preload("res://ui/switch_off.svg"))
 	t.set_stylebox("panel", "PanelContainer", box(PANEL, 16, 22))
-	t.set_stylebox("slider", "HSlider", box(LINE, 4, 4))
-	t.set_stylebox("grabber_area", "HSlider", box(BONE, 4, 4))
-	t.set_stylebox("grabber_area_highlight", "HSlider", box(BONE, 4, 4))
 	t.set_stylebox("focus", "ScrollContainer", StyleBoxEmpty.new())
+	t.set_stylebox("scroll", "VScrollBar", box(Color.TRANSPARENT, 3, 3))
+	for state: String in ["grabber", "grabber_highlight", "grabber_pressed"]:
+		t.set_stylebox(state, "VScrollBar", box(LINE, 3, 3))
 	return t
 
 

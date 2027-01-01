@@ -19,6 +19,7 @@ var _quality := Quality.new()
 
 var _bot: Bot
 var _menu: Control
+var _settings: SettingsScreen
 var _pause_button: Button
 var _fingers: Dictionary[int, int] = {}
 var _axes: Dictionary[String, bool] = {}
@@ -67,7 +68,8 @@ func _ready() -> void:
 	engine.overstrummed.connect(
 		func() -> void:
 			_mute_instrument()
-			_miss_sound.play()
+			if Settings.miss_sound:
+				_miss_sound.play()
 			stage.flash_miss(0)
 	)
 	engine.sustain_dropped.connect(func(_i: int) -> void: _mute_instrument())
@@ -83,12 +85,15 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	if Settings.quality == "auto" and Settings.auto_level != Quality.level:
+		Settings.write("auto_level", Quality.level)
 	music.set_instrument_audible(true)
 
 
 func _on_note_hit(index: int, offset: float) -> void:
 	hud.judge(offset, track.notes[index].kind != Chart.Kind.STRUM)
 	stage.flash(track.notes[index])
+	_vibrate(15)
 	if _muted:
 		_muted = false
 		music.set_instrument_audible(true)
@@ -98,17 +103,26 @@ func _on_note_hit(index: int, offset: float) -> void:
 
 func _on_note_missed(index: int) -> void:
 	_mute_instrument()
+	_vibrate(60)
 	stage.flash_miss(track.notes[index].frets)
 	hud.judge_miss()
 
 
+func _vibrate(milliseconds: int) -> void:
+	if Settings.vibration and not demo:
+		Input.vibrate_handheld(milliseconds)
+
+
 func _mute_instrument() -> void:
+	if not Settings.mute_on_miss:
+		return
 	_muted = true
 	music.set_instrument_audible(false)
 
 
 func _on_phrase_completed() -> void:
-	if engine.star_power >= RhythmEngine.STAR_POWER_MINIMUM and not engine.active and not demo:
+	var by_hand := not demo and not Settings.auto_star_power
+	if by_hand and engine.star_power >= RhythmEngine.STAR_POWER_MINIMUM and not engine.active:
 		hud.notify_player(tr("ACTIVATE_SP"))
 
 
@@ -125,10 +139,12 @@ func _process(delta: float) -> void:
 		return
 	music.advance()
 	if _quality.watch(delta):
-		Quality.apply(get_window())
+		stage.apply_quality()
 	var time := _song_time()
 	if _bot:
 		_bot.advance(time)
+	elif Settings.auto_star_power and engine.star_power >= RhythmEngine.STAR_POWER_MINIMUM and not engine.active:
+		engine.activate_star_power()
 	engine.advance(time)
 	stage.render(time, delta)
 	hud.progress = clampf(time / song.duration, 0.0, 1.0)
@@ -140,6 +156,8 @@ func _process(delta: float) -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if _settings:
+		return
 	_event_age = Web.age(event) if OS.has_feature("web") and not event.is_echo() else 0.0
 	if event is InputEventScreenTouch:
 		_on_touch(event)
@@ -228,6 +246,21 @@ func pause() -> void:
 	(_menu.find_child("Resume", true, false) as Button).grab_focus()
 
 
+func _open_settings() -> void:
+	_settings = SettingsScreen.new()
+	_settings.theme = Style.build_theme()
+	_settings.closed.connect(
+		func() -> void:
+			_settings.queue_free()
+			_settings = null
+			engine.strumless = Settings.strumless
+			_menu.show()
+			(_menu.find_child("Resume", true, false) as Button).grab_focus()
+	)
+	_menu.hide()
+	_menu.get_parent().add_child(_settings)
+
+
 ## Goes back two seconds to give time to place the fingers.
 func resume() -> void:
 	_menu.hide()
@@ -258,5 +291,6 @@ func _create_menu() -> Control:
 	first_button.name = "Resume"
 	column.add_child(first_button)
 	column.add_child(Style.button("RESTART", restart.emit))
+	column.add_child(Style.button("SETTINGS", _open_settings))
 	column.add_child(Style.button("CHOOSE_ANOTHER", quit_requested.emit))
 	return backdrop

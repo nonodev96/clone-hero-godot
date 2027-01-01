@@ -24,7 +24,15 @@ En **Ajustes** puedes cambiar cualquier control. Con **Tocar sin rasguear** bast
 - **Barra morada**: al aire, se rasguea sin pulsar nada.
 - **Estrella con borde celeste**: acierta toda la frase para llenar el Star Power. Con media barra puedes activarlo y dobla los puntos.
 
-Si las notas no van con la música, por ejemplo con altavoces Bluetooth, usa **Ajustes → Calibrar**.
+Si las notas no van con la música, por ejemplo con altavoces Bluetooth, usa **Ajustes → Sonido → Calibrar**.
+
+## Ajustes
+
+![Los ajustes, con el mástil en directo al lado](docs/settings.png)
+
+Se abren desde el menú o desde la pausa, y cada cambio se ve al momento en el mástil de al lado. Puedes cambiar la calidad de la imagen, los colores de las notas (también para daltonismo), la cámara, el mástil, el fondo, los efectos, los marcadores, el sonido y los controles.
+
+La calidad **Automática** baja sola si el dispositivo no da para más. Si te sobra potencia, **Ultra** dibuja a más resolución que la pantalla.
 
 ## Abrir tus canciones
 
