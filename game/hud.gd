@@ -13,6 +13,7 @@ const MULTIPLIER_COLORS: Array[Color] = [
 ## Offset, in seconds, up to which a hit counts as perfect or as good.
 const PERFECT := 0.025
 const GOOD := 0.045
+const BUTTON_RADIUS := 46.0
 
 
 ## A piece of the HUD that redraws itself only when its state changes.
@@ -37,9 +38,14 @@ class Part:
 
 var engine: RhythmEngine
 var progress := 0.0
-var demo := false
+## What is being played if it isn't a normal game.
+var tag := ""
 ## Where the accuracy message goes, in screen coordinates.
 var message_point := Vector2.ZERO
+## Height of the frets, in screen coordinates.
+var fret_height := 0.0
+## Shows the button that activates Star Power with a finger.
+var touch_button := false
 
 var _font := Style.font_for(700)
 var _progress_bar := ColorRect.new()
@@ -52,6 +58,7 @@ var _power_part := Part.new(_paint_power)
 var _judgement_part := Part.new(_paint_judgement)
 var _notice_part := Part.new(_paint_notice)
 var _fps_part := Part.new(_paint_fps)
+var _button_part := Part.new(_paint_button)
 var _notice := ""
 var _notice_life := 0.0
 var _bump := 0.0
@@ -78,9 +85,15 @@ func _ready() -> void:
 		bar.mouse_filter = MOUSE_FILTER_IGNORE
 	for part: Part in [
 		_score_part, _ring_part, _wave_part, _number_part, _power_part, _notice_part, _judgement_part,
-		_fps_part,
+		_fps_part, _button_part,
 	]:
 		add_child(part)
+
+
+func start_over(the_engine: RhythmEngine) -> void:
+	engine = the_engine
+	_last_streak = 0
+	_shown = 1
 
 
 func notify_player(text_value: String) -> void:
@@ -134,7 +147,7 @@ func render(delta: float) -> void:
 	_score_part.scale = zoom
 	_score_part.position = Vector2(24, 76 + 34 * Settings.hud_size) if _is_portrait() else Vector2(
 		maxf(size.x * 0.5 - minf(size.y * 0.78, size.x * 0.38) - 110, 24), size.y * 0.5)
-	_score_part.refresh([int(engine.score), int(engine.stars() * 50), engine.streak])
+	_score_part.refresh([int(engine.score), int(engine.stars() * 50), engine.streak, tag])
 
 	var center := _multiplier_center()
 	for part: Part in [_ring_part, _number_part, _wave_part, _power_part]:
@@ -151,6 +164,15 @@ func render(delta: float) -> void:
 	_power_part.refresh([int(engine.star_power * 200), _power_ready()])
 	_power_part.modulate.a = 0.85 + 0.15 * sin(Time.get_ticks_msec() * 0.008) if _power_ready() else 0.7
 
+	_button_part.visible = touch_button
+	if touch_button:
+		_button_part.position = _button_center()
+		_button_part.refresh([int(engine.star_power * 100), _power_ready(), engine.active])
+		# It beats while it can be used.
+		var beat := 0.05 * sin(Time.get_ticks_msec() * 0.009) if _power_ready() and not engine.active else 0.0
+		_button_part.scale = Vector2.ONE * (1.0 + beat)
+		_button_part.modulate.a = 1.0 if _power_ready() else 0.55
+
 	# It pops in large and settles at once.
 	var pop := pow(maxf(_judgement_life - 0.75, 0.0) * 4.0, 2.0)
 	_judgement_part.visible = _judgement_life > 0.0 and Settings.show_timing
@@ -164,10 +186,26 @@ func render(delta: float) -> void:
 	_notice_part.refresh(_notice)
 
 
-## Area that activates Star Power when touched: the bar and its multiplier.
-func star_power_area() -> Rect2:
+## Whether touching there activates Star Power: on its button, out to the edge of the screen,
+## or on the bar and its multiplier.
+func is_star_power_at(point: Vector2) -> bool:
+	if touch_button:
+		var center := _button_center()
+		var outward := (point.x - center.x) * (-1.0 if Settings.power_button == "left" else 1.0)
+		if absf(point.y - center.y) < BUTTON_RADIUS * 1.25 and outward > -BUTTON_RADIUS * 1.15:
+			return true
 	var zoom := Settings.hud_size
-	return Rect2(_multiplier_center() - Vector2(75, 75) * zoom, Vector2(150, 190) * zoom)
+	var area := Rect2(_multiplier_center() - Vector2(75, 75) * zoom, Vector2(150, 190) * zoom)
+	return area.has_point(point)
+
+
+## Beside the neck, within reach of the thumb that plays the last fret. Held upright, the
+## neck only leaves room somewhat above the frets.
+func _button_center() -> Vector2:
+	var x := size.x - BUTTON_RADIUS - (8.0 if _is_portrait() else 36.0)
+	if Settings.power_button == "left":
+		x = size.x - x
+	return Vector2(x, fret_height * (0.62 if _is_portrait() else 0.94))
 
 
 func _is_portrait() -> bool:
@@ -177,7 +215,7 @@ func _is_portrait() -> bool:
 func _multiplier_center() -> Vector2:
 	if _is_portrait():
 		return Vector2(size.x - 12 - 58 * Settings.hud_size, 76 + 52 * Settings.hud_size)
-	return Vector2(size.x * 0.5 + minf(size.y * 0.78, size.x * 0.38), size.y * 0.56)
+	return Vector2(size.x * 0.5 + minf(size.y * 0.78, size.x * 0.38), size.y * (0.36 if touch_button else 0.56))
 
 
 ## Ten segments: one per note until the next multiplier.
@@ -205,8 +243,9 @@ func _paint_score(part: Part) -> void:
 			_draw_star(part, center, 12 * sqrt(stars - i), Color(BONE, 0.55))
 	if engine.streak >= 10:
 		_draw_text(part, Vector2(0, 68), tr("STREAK") % engine.streak, 18, Color(BONE, 0.75))
-	if demo:
-		_draw_text(part, Vector2(0, -46), tr("DEMO_LABEL"), 16, Stage.STAR_POWER_COLOR)
+	if tag:
+		# Held upright, the pause button is above the score.
+		_draw_text(part, Vector2(60, -62) if _is_portrait() else Vector2(0, -46), tag, 16, Stage.STAR_POWER_COLOR)
 
 
 func _paint_ring(part: Part) -> void:
@@ -231,6 +270,17 @@ func _paint_power(part: Part) -> void:
 	part.draw_rect(Rect2(bar.position, Vector2(bar.size.x * engine.star_power, bar.size.y)), Stage.STAR_POWER_COLOR)
 	part.draw_line(Vector2(0, 65), Vector2(0, 84), BONE, 2)
 	_draw_centered(part, Vector2(0, 104), "STAR POWER", 13, Stage.STAR_POWER_COLOR if _power_ready() else BONE)
+
+
+## A star that fills up inside a ring.
+func _paint_button(part: Part) -> void:
+	var color := Stage.STAR_POWER_COLOR
+	part.draw_circle(Vector2.ZERO, BUTTON_RADIUS, color if _power_ready() else Color("15121f"), true, -1, true)
+	part.draw_arc(Vector2.ZERO, BUTTON_RADIUS - 4, 0, TAU, 48, Color(Style.BACKGROUND, 0.35) if _power_ready() else DIM, 6, true)
+	if engine.star_power > 0.0:
+		part.draw_arc(Vector2.ZERO, BUTTON_RADIUS - 4, -PI / 2, -PI / 2 + TAU * engine.star_power, 48,
+			Style.BACKGROUND if _power_ready() else color, 6, true)
+	_draw_star(part, Vector2(0, 1), 25, Style.BACKGROUND if _power_ready() else BONE)
 
 
 func _paint_judgement(part: Part) -> void:

@@ -371,6 +371,73 @@ func test_import_errors() -> void:
 	equals(Library.import_files({"song.ogg": PackedByteArray([1])}).error, "ERROR_NO_NOTES", "no notes")
 
 
+func test_sections() -> void:
+	for test_case: Array in [
+		["section Verse 1", "Verse 1"], ["[section verse_1]", "Verse 1"], ["[prc_solo_a]", "Solo a"],
+		["section <b>Outro</b>", "Outro"], ["lyric la", ""], ["[music_start]", ""],
+	]:
+		equals(Chart.section_name(test_case[0]), test_case[1], test_case[0])
+	var song: Song = Library.load_all()[0]
+	var track := song.chart.track_for("Guitar", "Medium")
+	equals(
+		Practice.sections(song.chart, track).map(func(s: Practice.Section) -> String: return s.title),
+		["Verse", "Melody", "Chorus", "Solo"], "the intro has nothing to play"
+	)
+	song.chart.sections.append([900000, "Applause"])
+	var measures := Practice.measure_starts(song.chart, Practice.last_tick(track))
+	equals(Practice.sections(song.chart, track)[-1].to, measures[-1], "nothing after the last note")
+	song.chart.sections.clear()
+	var pieces := Practice.sections(song.chart, track)
+	equals(pieces[1].from - pieces[0].from, 8 * 768, "without names, eight measures each")
+
+
+## Every stretch can be played in full at any speed, and ends where it should.
+func test_practice() -> void:
+	for song in Library.load_all():
+		if song.user_added:
+			continue
+		var practice := Practice.new()
+		practice.chart = song.chart
+		practice.track = song.chart.track_for("Guitar", "Expert")
+		for section in Practice.sections(practice.chart, practice.track):
+			practice.from = section.from
+			practice.to = section.to
+			for speed: float in [0.5, 0.75, 1.0]:
+				practice.speed = speed
+				var slow := practice.slow_chart()
+				var track := practice.excerpt(slow)
+				var case_name := "%s %s at %d%%" % [song.title, section.title, speed * 100]
+				equals(
+					is_equal_approx(slow.tick_to_seconds(section.to), practice.end_time() / speed), true, case_name + ", end")
+				var m := RhythmEngine.new(slow, track)
+				var robot := Bot.new(m)
+				var t := slow.tick_to_seconds(section.from) - 1.0
+				while t < slow.tick_to_seconds(section.to) + 0.5:
+					robot.advance(t)
+					m.advance(t)
+					t += 1.0 / 60.0
+				equals([m.hits, m.overstrums, m.is_done()], [practice.count_notes(), 0, true], case_name)
+
+
+func test_practice_speed() -> void:
+	var song: Song = Library.load_all()[0]
+	var practice := Practice.new()
+	practice.chart = song.chart
+	practice.track = song.chart.track_for("Guitar", "Easy")
+	practice.to = Practice.last_tick(practice.track) + 1
+	practice.speed = 0.9
+	var all := practice.count_notes()
+	equals(practice.finish_lap(all), false, "it stays the same unless asked")
+	practice.speeds_up = true
+	equals(practice.finish_lap(all / 2), false, "too many misses")
+	equals([practice.finish_lap(all), roundi(practice.speed * 100)], [true, 95], "faster")
+	equals([practice.finish_lap(all), roundi(practice.speed * 100)], [true, 100], "up to normal speed")
+	equals([practice.finish_lap(all), practice.lap], [false, 6], "and no more")
+	for i in 20:
+		practice.change_speed(-1)
+	equals(practice.speed, 0.5, "slowest")
+
+
 ## Stored preferences that make no sense are ignored or limited.
 func test_settings_limits() -> void:
 	Settings._names()

@@ -49,6 +49,8 @@ static func read(data_bytes: PackedByteArray, ini: Dictionary[String, String] = 
 	var star_power_note: int = ini.get("star_power_note", ini.get("multiplier_note", "")).to_int()
 
 	for track: Dictionary in tracks:
+		if track.entry_name == "EVENTS":
+			chart.set_sections(track.texts)
 		var instrument: String = INSTRUMENTS.get(track.entry_name, "")
 		if instrument != "" and not chart.instruments().has(instrument):
 			_convert(chart, instrument, track, threshold, cutoff, star_power_note)
@@ -69,7 +71,7 @@ static func _variable(stream_data: StreamPeerBuffer) -> int:
 static func _read_track(
 	stream_data: StreamPeerBuffer, end: int, tempos: Array, measures: Array[Vector3i]
 ) -> Dictionary:
-	var track := {"entry_name": "", "notes": {}, "open_spans": {}, "tap": {}, "note_based_opens": false}
+	var track := {"entry_name": "", "notes": {}, "open_spans": {}, "tap": {}, "note_based_opens": false, "texts": []}
 	var open_notes := {}
 	var open_sysex := {}
 	var tick := 0
@@ -93,6 +95,8 @@ static func _read_track(
 				track.entry_name = data_bytes.get_string_from_ascii().strip_edges()
 			elif kind == 0x01 and data_bytes.get_string_from_ascii().contains("ENHANCED_OPENS"):
 				track.note_based_opens = true
+			elif kind == 0x01:
+				track.texts.append([tick, ChartReader.text_value(data_bytes)])
 			elif kind == 0x2F:
 				break
 			state = 0

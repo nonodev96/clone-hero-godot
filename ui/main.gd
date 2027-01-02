@@ -208,7 +208,12 @@ func _fill_detail(panel: PanelContainer) -> void:
 	play_button.custom_minimum_size.y = 58
 	play_button.add_theme_font_size_override("font_size", 22)
 	column.add_child(play_button)
-	column.add_child(Style.button("DEMO", begin.bind(true)))
+	var others := HBoxContainer.new()
+	others.add_theme_constant_override("separation", 8)
+	column.add_child(others)
+	for button: Button in [Style.button("PRACTICE", show_practice), Style.button("DEMO", begin.bind(true))]:
+		button.size_flags_horizontal = SIZE_EXPAND_FILL
+		others.add_child(button)
 
 	var help := Style.label("", 15, Style.DIM)
 	column.add_child(help)
@@ -313,7 +318,7 @@ func _on_imported(result: Dictionary) -> void:
 
 # --- Play session ---------------------------------------------------------
 
-func begin(demo: bool) -> void:
+func begin(demo: bool, practice: Practice = null) -> void:
 	if game:
 		return
 	var song := songs[selected]
@@ -322,6 +327,12 @@ func begin(demo: bool) -> void:
 	game.song = song
 	game.track = song.chart.track_for(instrument, difficulty)
 	game.demo = demo
+	game.practice = practice
+	game.change_section.connect(
+		func() -> void:
+			_close_game(false)
+			show_practice()
+	)
 	game.quit_requested.connect(_close_game.bind(true))
 	game.restart.connect(
 		func() -> void:
@@ -332,7 +343,7 @@ func begin(demo: bool) -> void:
 	# Two frames so the notice is visible before audio loading keeps the CPU busy.
 	await get_tree().process_frame
 	await get_tree().process_frame
-	if not await game.music.load_all(song, instrument):
+	if not await game.prepare():
 		game.music.free()
 		game.hud.free()
 		game.stage.free()
@@ -407,6 +418,16 @@ func show_result(song: Song, track: Chart.Track, engine: RhythmEngine) -> void:
 	await get_tree().create_timer(1.0).timeout
 	if is_instance_valid(other) and not DisplayServer.is_touchscreen_available():
 		other.grab_focus()
+
+
+func show_practice() -> void:
+	var song := songs[selected]
+	var screen := PracticeScreen.new()
+	screen.song = song
+	screen.track = song.chart.track_for(instrument, difficulty)
+	screen.closed.connect(show_songs)
+	screen.chosen.connect(func(practice: Practice) -> void: begin(false, practice))
+	_switch_to(screen, "Practice")
 
 
 # --- Settings -------------------------------------------------------------

@@ -47,6 +47,7 @@ Godot sale sin error aunque un script falle: busca `SCRIPT ERROR` en lo que escr
   - Cada pieza de `hud.gd` se redibuja solo cuando cambia lo que enseña, y los textos se animan con la escala: cada tamaño de letra nuevo hay que generarlo.
   - `quality.gd` decide el suavizado, la resolución y el resplandor del 3D. En automático los baja si la partida no llega a 48 fps, y recuerda dónde se quedó. En cualquier calidad limita la memoria que ocupa la imagen.
   - Los primeros fotogramas dibujan de todo, invisible, para que los sombreadores se compilen antes de la primera nota.
+- **La práctica no ralentiza el reloj.** `Practice` crea una partitura con los tiempos más largos y `MusicPlayer.load_excerpt` carga solo ese trozo de audio, ya estirado. El resto funciona como en una partida normal. En web lo estira `stretch`, en `ui/web.gd`, sin cambiar el tono; en escritorio suena más grave.
 - **Canciones incluidas**: hay que apuntarlas en `Library.BUNDLED`, y sus `.chart` y `.ini` entran en la exportación por `include_filter`.
 - **Márgenes y puntos**: constantes al principio de `core/rhythm_engine.gd`. Puntos, multiplicador, Star Power y estrellas siguen el [manual de Clone Hero](https://wiki.clonehero.net/books/clone-hero-manual/page/how-to-play). El manual no da el margen de acierto: los ±70 ms son una elección nuestra.
 - **Formatos**: [GuitarGame_ChartFormats](https://thenathannator.github.io/GuitarGame_ChartFormats/) y [SngFileFormat](https://github.com/mdsitton/SngFileFormat).

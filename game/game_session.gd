@@ -5,12 +5,16 @@ extends Node
 signal finished(engine: RhythmEngine)
 signal quit_requested
 signal restart
+signal change_section
 
 const LEAD_IN := 3.0  # minimum seconds before the first note
+## In practice, seconds of music before and after the stretch.
+const MARGIN := 1.5
 
 var song: Song
 var track: Chart.Track
 var demo := false
+var practice: Practice
 var engine: RhythmEngine
 var music := MusicPlayer.new()
 var hud := Hud.new()
@@ -26,6 +30,11 @@ var _axes: Dictionary[String, bool] = {}
 var _paused := false
 var _finished := false
 var _end := 0.0
+## What is played: the whole song, or a stretch at another speed.
+var _chart: Chart
+var _notes: Chart.Track
+var _repeating := false
+var _speed_changed := false
 var _muted := false
 var _event_age := 0.0
 var _miss_sound := AudioStreamPlayer.new()
@@ -33,16 +42,10 @@ var _star_sound := AudioStreamPlayer.new()
 
 
 func _ready() -> void:
-	engine = RhythmEngine.new(song.chart, track)
-	engine.strumless = Settings.strumless
-	if demo:
-		_bot = Bot.new(engine)
-	stage.setup(engine, song.duration)
+	_create_engine()
 	add_child(stage)
 	var layer_name := CanvasLayer.new()
 	add_child(layer_name)
-	hud.engine = engine
-	hud.demo = demo
 	layer_name.add_child(hud)
 	_pause_button = Button.new()
 	# A CanvasLayer breaks theme inheritance, so it is set by hand.
@@ -63,6 +66,45 @@ func _ready() -> void:
 	for effect: AudioStreamPlayer in [_miss_sound, _star_sound]:
 		effect.bus = "Effects"
 		add_child(effect)
+	music.set_instrument_audible(true)
+	music.begin(_start_time())
+
+
+## Loads the audio. Called before adding the session to the scene. Returns success.
+func prepare() -> bool:
+	if practice == null:
+		return await music.load_all(song, track.instrument)
+	_chart = practice.slow_chart()
+	_notes = practice.excerpt(_chart)
+	return await music.load_excerpt(
+		song, track.instrument, practice.start_time() - MARGIN * practice.speed,
+		practice.end_time() + MARGIN * practice.speed, practice.speed
+	)
+
+
+func _start_time() -> float:
+	if practice:
+		return _chart.tick_to_seconds(practice.from) - LEAD_IN
+	return minf(track.notes[0].time - LEAD_IN, -1.0)
+
+
+func _create_engine() -> void:
+	if practice == null:
+		_chart = song.chart
+		_notes = track
+	engine = RhythmEngine.new(_chart, _notes)
+	engine.strumless = Settings.strumless
+	_bot = Bot.new(engine) if demo else null
+	var duration := song.duration
+	_end = duration + 1.5
+	if practice:
+		duration = _chart.tick_to_seconds(practice.to)
+		_end = duration + 0.5
+		hud.tag = tr("PRACTICE_LABEL") % [roundi(practice.speed * 100), practice.lap]
+	elif demo:
+		hud.tag = tr("DEMO_LABEL")
+	stage.setup(engine, duration)
+	hud.start_over(engine)
 	engine.note_hit.connect(_on_note_hit)
 	engine.note_missed.connect(_on_note_missed)
 	engine.overstrummed.connect(
@@ -79,9 +121,40 @@ func _ready() -> void:
 			if active:
 				_star_sound.play()
 	)
-	_end = song.duration + 1.5
+
+
+## Starts the stretch again, loading the audio first if the speed is another.
+func _repeat(other_speed: bool) -> void:
+	_repeating = true
+	music.halt()
+	if other_speed:
+		hud.tag = tr("LOADING")
+		hud.render(0.0)
+		await get_tree().process_frame
+		await get_tree().process_frame
+		if not await prepare():
+			quit_requested.emit()
+			return
+	var held := engine.frets
+	_create_engine()
+	engine.frets = held
+	_muted = false
 	music.set_instrument_audible(true)
-	music.begin(minf(track.notes[0].time - LEAD_IN, -1.0))
+	_repeating = false
+	# A pause while it was loading still holds.
+	if _paused:
+		music.time = _start_time() + 2.0
+	else:
+		music.begin(_start_time())
+
+
+func _finish_lap() -> void:
+	var text_value := tr("LAP_RESULT") % [practice.lap, roundi(100.0 * engine.hits / maxi(_notes.notes.size(), 1))]
+	var faster := practice.finish_lap(engine.hits)
+	if faster:
+		text_value += " · " + tr("FASTER") % roundi(practice.speed * 100)
+	hud.notify_player(text_value)
+	_repeat(faster)
 
 
 func _exit_tree() -> void:
@@ -91,8 +164,8 @@ func _exit_tree() -> void:
 
 
 func _on_note_hit(index: int, offset: float) -> void:
-	hud.judge(offset, track.notes[index].kind != Chart.Kind.STRUM)
-	stage.flash(track.notes[index])
+	hud.judge(offset, _notes.notes[index].kind != Chart.Kind.STRUM)
+	stage.flash(_notes.notes[index])
 	_vibrate(15)
 	if _muted:
 		_muted = false
@@ -104,7 +177,7 @@ func _on_note_hit(index: int, offset: float) -> void:
 func _on_note_missed(index: int) -> void:
 	_mute_instrument()
 	_vibrate(60)
-	stage.flash_miss(track.notes[index].frets)
+	stage.flash_miss(_notes.notes[index].frets)
 	hud.judge_miss()
 
 
@@ -135,7 +208,7 @@ func _process(delta: float) -> void:
 	_event_age = 0.0
 	if OS.has_feature("web"):
 		Web.bridge().forget()
-	if _paused:
+	if _paused or _repeating:
 		return
 	music.advance()
 	if _quality.watch(delta):
@@ -147,10 +220,19 @@ func _process(delta: float) -> void:
 		engine.activate_star_power()
 	engine.advance(time)
 	stage.render(time, delta)
-	hud.progress = clampf(time / song.duration, 0.0, 1.0)
+	var from := _chart.tick_to_seconds(practice.from) if practice else 0.0
+	var to := _end - 0.5 if practice else song.duration
+	hud.progress = clampf((time - from) / (to - from), 0.0, 1.0)
 	hud.message_point = stage.message_point()
+	hud.fret_height = stage.fret_height()
+	hud.touch_button = (
+		DisplayServer.is_touchscreen_available() and not demo and not Settings.auto_star_power
+	)
 	hud.render(delta)
-	if time > _end and not _finished:
+	if practice:
+		if time > _end:
+			_finish_lap()
+	elif time > _end and not _finished:
 		_finished = true
 		finished.emit(engine)
 
@@ -192,7 +274,7 @@ func _handle_action(action: String, is_down: bool) -> void:
 				pause()
 			get_viewport().set_input_as_handled()
 		return
-	if _paused or demo:
+	if _paused or _repeating or demo:
 		return
 	get_viewport().set_input_as_handled()
 	var time := _song_time()
@@ -210,7 +292,7 @@ func _handle_action(action: String, is_down: bool) -> void:
 
 
 func _on_touch(event: InputEventScreenTouch) -> void:
-	if _paused or demo:
+	if _paused or _repeating or demo:
 		return
 	if not event.pressed:
 		if _fingers.has(event.index):
@@ -219,7 +301,7 @@ func _on_touch(event: InputEventScreenTouch) -> void:
 			if not _fingers.values().has(fret):
 				engine.release(fret, _song_time())
 		return
-	if hud.star_power_area().has_point(event.position):
+	if hud.is_star_power_at(event.position):
 		engine.activate_star_power()
 		return
 	if event.position.y < stage.fret_height() * 0.6:
@@ -270,7 +352,11 @@ func resume() -> void:
 			engine.release(i, _song_time())
 	_fingers.clear()
 	_paused = false
-	music.begin(music.time - 2.0)
+	if _speed_changed:
+		_speed_changed = false
+		_repeat(true)
+	elif not _repeating:
+		music.begin(music.time - 2.0)
 
 
 func _create_menu() -> Control:
@@ -283,14 +369,43 @@ func _create_menu() -> Control:
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	backdrop.add_child(center)
 	var column := VBoxContainer.new()
-	column.custom_minimum_size.x = 300
+	column.custom_minimum_size.x = 340
 	column.add_theme_constant_override("separation", 12)
 	center.add_child(column)
 	column.add_child(Style.title("PAUSED"))
 	var first_button := Style.button("RESUME", resume, true)
 	first_button.name = "Resume"
 	column.add_child(first_button)
-	column.add_child(Style.button("RESTART", restart.emit))
+	if practice:
+		column.add_child(_speed_row())
+		column.add_child(Style.button("REPEAT_SECTION",
+			func() -> void:
+				_speed_changed = true
+				resume()))
+		column.add_child(Style.button("CHANGE_SECTION", change_section.emit))
+	else:
+		column.add_child(Style.button("RESTART", restart.emit))
 	column.add_child(Style.button("SETTINGS", _open_settings))
 	column.add_child(Style.button("CHOOSE_ANOTHER", quit_requested.emit))
 	return backdrop
+
+
+## Slower, current speed and faster. It changes when the game goes on.
+func _speed_row() -> Control:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	var figure := Style.label("", 20, Style.ACCENT, 600)
+	figure.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	figure.autowrap_mode = TextServer.AUTOWRAP_OFF
+	figure.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var show_speed := func() -> void: figure.text = "%d %%" % roundi(practice.speed * 100)
+	var change := func(steps: int) -> void:
+		practice.change_speed(steps)
+		_speed_changed = true
+		show_speed.call()
+	row.add_child(Style.button("SLOWER", change.bind(-1)))
+	row.add_child(figure)
+	row.add_child(Style.button("FASTER_BUTTON", change.bind(1)))
+	row.visibility_changed.connect(show_speed)
+	show_speed.call()
+	return row

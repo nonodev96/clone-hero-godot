@@ -31,6 +31,7 @@ const CHOICES := {
 	"quality": ["auto", "low", "medium", "high", "ultra", "custom"],
 	"palette": ["classic", "colorblind", "neon", "pastel", "fire"],
 	"neck": ["night", "wood", "carbon", "grid"],
+	"power_button": ["right", "left"],
 	"background": ["spotlights", "aurora", "stars", "plain"],
 }
 ## Value of each preference before reading the file.
@@ -72,6 +73,7 @@ static var instrument_volume := 1.0
 static var miss_sound := true
 static var mute_on_miss := true
 static var auto_star_power := false
+static var power_button := "right"
 static var vibration := false
 static var controls: Dictionary = DEFAULTS.duplicate(true)
 
@@ -89,7 +91,7 @@ static func _names() -> Array:
 			"note_size", "camera", "neck", "neck_opacity", "beat_lines", "hit_effects", "sparks",
 			"lane_light", "miss_light", "background", "background_light", "hud_size", "show_score",
 			"show_progress", "show_notices", "show_timing", "show_offset", "instrument_volume",
-			"miss_sound", "mute_on_miss", "auto_star_power", "vibration",
+			"miss_sound", "mute_on_miss", "auto_star_power", "power_button", "vibration",
 		]:
 			_defaults[key] = read(key)
 		_defaults.strumless = DisplayServer.is_touchscreen_available()

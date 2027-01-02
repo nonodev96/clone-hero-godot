@@ -58,6 +58,56 @@ window.trastea = {
       notify(null);
     }
   },
+  // Makes several stems last 1/speed times as long at the same pitch. Short slices of the
+  // original are overlapped, each taken from where it best continues the previous one
+  // (WSOLA). The stems share the cuts, so they stay in step with each other.
+  stretch(notify, speed, rate) {
+    const stems = this.stems.map((buffer) => new Float32Array(buffer));
+    this.stems = [];
+    const frames = stems[0].length / 2;
+    const hop = Math.round(rate * 0.022 / 4) * 4, size = hop * 2, reach = Math.round(rate * 0.012 / 4);
+    const mono = new Float32Array(frames + size * 2), coarse = new Float32Array(mono.length >> 2);
+    for (const stem of stems) for (let n = 0; n < frames; n++) mono[n] += stem[n * 2] + stem[n * 2 + 1];
+    for (let n = 0; n < coarse.length; n++) coarse[n] = mono[n * 4] + mono[n * 4 + 1] + mono[n * 4 + 2] + mono[n * 4 + 3];
+    const likeness = (data, a, b, length) => {
+      let product = 0, energy = 1e-6;
+      for (let n = 0; n < length; n++) { product += data[a + n] * data[b + n]; energy += data[b + n] * data[b + n]; }
+      return product / Math.sqrt(energy);
+    };
+    const length = Math.floor(frames / speed), cuts = [0];
+    for (let i = 1; i * hop < length; i++) {
+      const next = Math.min(cuts[i - 1] + hop, frames), middle = (i + 1) * hop * speed;
+      // What counts is where the middle of each slice falls: that is its loudest point.
+      const ideal = Math.max(0, Math.min(Math.round(middle - hop), frames));
+      let best = ideal >> 2, top = -Infinity;
+      for (let c = Math.max((ideal >> 2) - reach, 0); c <= (ideal >> 2) + reach; c++) {
+        const value = likeness(coarse, next >> 2, c, hop >> 2);
+        if (value > top) { top = value; best = c; }
+      }
+      let cut = best * 4;
+      top = -Infinity;
+      for (let c = Math.max(best * 4 - 4, 0); c <= best * 4 + 4; c++) {
+        const value = likeness(mono, next, c, hop);
+        if (value > top) { top = value; cut = c; }
+      }
+      cuts.push(cut);
+    }
+    const fade = Float32Array.from({ length: size }, (_, n) => 0.5 - 0.5 * Math.cos(Math.PI * n / hop));
+    stems.forEach((stem, index) => {
+      const sum = new Float32Array((length + size) * 2);
+      cuts.forEach((cut, i) => {
+        const at = i * hop;
+        for (let n = i ? 0 : hop; n < size && cut + n < frames; n++) {
+          sum[(at + n) * 2] += stem[(cut + n) * 2] * fade[n];
+          sum[(at + n) * 2 + 1] += stem[(cut + n) * 2 + 1] * fade[n];
+        }
+        if (!i) for (let n = 0; n < hop * 2; n++) sum[n] = stem[n];
+      });
+      const pcm = new Int16Array(length * 2);
+      for (let n = 0; n < pcm.length; n++) pcm[n] = Math.max(-1, Math.min(1, sum[n])) * 32767;
+      notify(index, pcm.buffer);
+    });
+  },
   // Godot gets presses once per frame. The moment each one happened is noted here, so it
   // is judged by that instant even on a slow device.
   stamps: { key: [], touch: [] },
@@ -159,3 +209,16 @@ static func mix_files(bus: String, paths: Array[String]) -> AudioStreamWAV:
 	_mixed_paths[bus] = paths
 	AudioServer.register_stream_as_sample(audio)
 	return audio
+
+
+## Stretches stems in time without changing their pitch. Returns 16-bit stereo samples.
+static func stretch(stems: Array[PackedVector2Array], speed: float, rate: float) -> Array[PackedByteArray]:
+	for stem in stems:
+		bridge().addStem(Marshalls.raw_to_base64(stem.to_byte_array()))
+	var result: Array[PackedByteArray] = []
+	_callback = JavaScriptBridge.create_callback(
+		func(args: Array) -> void:
+			result.append(JavaScriptBridge.js_buffer_to_packed_byte_array(args[1]))
+	)
+	bridge().stretch(_callback, speed, rate)
+	return result

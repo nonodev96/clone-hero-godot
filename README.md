@@ -12,7 +12,7 @@ Las notas bajan por cinco carriles. Cuando una llega a su aro, pulsa su traste y
 | --- | --- | --- |
 | Trastes | A S J K L | A, B, Y, X, LB |
 | Rasgueo | Flechas arriba y abajo | Cruceta arriba y abajo |
-| Star Power | Espacio | Back, o levantar la guitarra |
+| Star Power | Espacio; en el móvil, el botón de la estrella | Back, o levantar la guitarra |
 | Palanca | Mayús | Palanca |
 | Pausa | Escape | Start |
 
@@ -25,6 +25,10 @@ En **Ajustes** puedes cambiar cualquier control. Con **Tocar sin rasguear** bast
 - **Estrella con borde celeste**: acierta toda la frase para llenar el Star Power. Con media barra puedes activarlo y dobla los puntos.
 
 Si las notas no van con la música, por ejemplo con altavoces Bluetooth, usa **Ajustes → Sonido → Calibrar**.
+
+## Practicar
+
+**Practicar** repite un tramo de la canción entre el 50 y el 100 % de la velocidad, sin cambiar el tono. Elige una parte o arrastra sobre el dibujo de la canción. Si quieres, cada vuelta bien tocada va un poco más rápida. No cuenta para los récords.
 
 ## Ajustes
 
