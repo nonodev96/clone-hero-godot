@@ -94,6 +94,7 @@ func _create_engine() -> void:
 		_notes = track
 	engine = RhythmEngine.new(_chart, _notes)
 	engine.strumless = Settings.strumless
+	engine.set_margin(Settings.margin)
 	_bot = Bot.new(engine) if demo else null
 	var duration := song.duration
 	_end = duration + 1.5
@@ -336,6 +337,7 @@ func _open_settings() -> void:
 			_settings.queue_free()
 			_settings = null
 			engine.strumless = Settings.strumless
+			engine.set_margin(Settings.margin)
 			_menu.show()
 			(_menu.find_child("Resume", true, false) as Button).grab_focus()
 	)
