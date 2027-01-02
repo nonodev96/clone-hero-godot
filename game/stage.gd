@@ -61,9 +61,14 @@ var _first_line := 0
 var _next_line := 0
 
 
+## It can be called again to start over.
 func setup(the_engine: RhythmEngine, duration: float) -> void:
 	engine = the_engine
 	_lines = engine.chart.beat_lines(duration + 3.0)
+	_first = 0
+	_first_line = 0
+	_next_line = 0
+	_placed_at = -INF
 
 
 func _ready() -> void:

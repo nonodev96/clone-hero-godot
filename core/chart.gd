@@ -49,6 +49,8 @@ var offset_seconds := 0.0
 var tracks: Array[Track] = []
 ## Time signature changes: x = tick, y = beats per measure, z = note value (4 = quarter).
 var measures: Array[Vector3i] = []
+## Named parts of the song, in order: [tick, name].
+var sections := []
 
 var _tempo_ticks := PackedInt64Array()
 var _tempo_micros := PackedFloat64Array()  # microseconds per quarter note
@@ -77,6 +79,38 @@ func set_measures(changes: Array[Vector3i]) -> void:
 	if changes.is_empty() or changes[0].x > 0:
 		changes.push_front(Vector3i(0, 4, 4))
 	measures = changes
+
+
+## Takes sections as [tick, text] pairs, as they come in the file.
+func set_sections(events: Array) -> void:
+	sections.clear()
+	for event: Array in events:
+		var title := section_name(event[1])
+		if title != "" and (sections.is_empty() or event[0] > sections[-1][0]):
+			sections.append([event[0], title])
+
+
+## Name in a "section Verse 1", "[section verse_1]" or "[prc_verse_1]" event, or "".
+static func section_name(event: String) -> String:
+	event = event.strip_edges().trim_prefix("[").trim_suffix("]")
+	for mark: String in ["section ", "section_", "prc_"]:
+		if event.begins_with(mark):
+			var title := Song.strip_tags(event.trim_prefix(mark)).replace("_", " ").strip_edges()
+			return title.left(1).to_upper() + title.substr(1)
+	return ""
+
+
+## The same tempo map at another speed, without tracks.
+func at_speed(speed: float) -> Chart:
+	var other := Chart.new()
+	other.resolution = resolution
+	other.measures = measures
+	other.sections = sections
+	var changes := []
+	for i in _tempo_ticks.size():
+		changes.append([_tempo_ticks[i], _tempo_micros[i] / speed])
+	other.set_tempos(changes)
+	return other
 
 
 func _ticks_to_seconds(ticks: float, micros: float) -> float:

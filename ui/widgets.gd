@@ -143,18 +143,24 @@ class Choice:
 			draw_circle(center, 7, _dots[i], true, -1, true)
 
 
-## Section of the menu, with its drawing.
+## Section of the menu, with its drawing: beside the name, or above it if narrow.
 class Tab:
 	extends Button
 	var _icon := ""
+	var _narrow := false
 
-	func _init(key: String, icon_name: String) -> void:
+	func _init(key: String, icon_name: String, narrow: bool) -> void:
+		_narrow = narrow
 		text = key
 		_icon = icon_name
 		toggle_mode = true
 		alignment = HORIZONTAL_ALIGNMENT_LEFT
 		mouse_filter = MOUSE_FILTER_PASS
-		custom_minimum_size.y = 48
+		custom_minimum_size.y = 58 if narrow else 48
+		if narrow:
+			size_flags_horizontal = SIZE_EXPAND_FILL
+			alignment = HORIZONTAL_ALIGNMENT_CENTER
+			add_theme_font_size_override("font_size", 11)
 		for state: String in ["normal", "pressed", "hover", "hover_pressed"]:
 			var color := Color.TRANSPARENT
 			if state.ends_with("pressed"):
@@ -162,12 +168,18 @@ class Tab:
 			elif state == "hover":
 				color = Style.PANEL_RAISED
 			var box := Style.box(color, 12, 16)
-			box.content_margin_left = 50
+			if narrow:
+				box.content_margin_left = 1
+				box.content_margin_right = 1
+				box.content_margin_top = 34
+				box.content_margin_bottom = 4
+			else:
+				box.content_margin_left = 50
 			add_theme_stylebox_override(state, box)
 
 	func _draw() -> void:
 		var color := Style.BACKGROUND if button_pressed else Style.BONE
-		draw_set_transform(Vector2(16, size.y / 2 - 11))
+		draw_set_transform(Vector2(size.x / 2 - 11, 9) if _narrow else Vector2(16, size.y / 2 - 11))
 		match _icon:
 			"image":
 				draw_rect(Rect2(1, 3, 20, 13), color, false, 2)

@@ -82,6 +82,13 @@ static func read(data_bytes: PackedByteArray) -> Chart:
 	chart.set_tempos(tempos)
 	chart.set_measures(measures)
 
+	var named := []
+	for line: String in sections.get("Events", PackedStringArray()):
+		var text := line.substr(line.find("=") + 1).strip_edges()
+		if text.begins_with("E "):
+			named.append([line.to_int(), text.substr(2).strip_edges().trim_prefix("\"").trim_suffix("\"")])
+	chart.set_sections(named)
+
 	var threshold := int(65.0 / 192.0 * chart.resolution)
 	var never := func(_tick: int) -> bool: return false
 	for suffix: String in INSTRUMENTS:

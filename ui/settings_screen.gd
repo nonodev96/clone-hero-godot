@@ -12,7 +12,7 @@ const SECTIONS := [
 	["SECTION_EFFECTS", "effects", ["hit_effects", "sparks", "lane_light", "miss_light", "background", "background_light"]],
 	["SECTION_HUD", "hud", ["hud_size", "show_score", "show_progress", "show_notices", "show_timing", "show_offset"]],
 	["SECTION_SOUND", "sound", ["music_volume", "instrument_volume", "effects_volume", "miss_sound", "mute_on_miss"]],
-	["SECTION_GAME", "game", ["strumless", "auto_star_power", "vibration"]],
+	["SECTION_GAME", "game", ["auto_star_power", "power_button", "strumless", "vibration"]],
 	["CONTROLS", "controls", []],
 ]
 
@@ -118,10 +118,10 @@ func _create_preview() -> Control:
 func _create_tabs() -> Control:
 	var list := BoxContainer.new()
 	list.vertical = not _portrait
-	list.add_theme_constant_override("separation", 4)
+	list.add_theme_constant_override("separation", 0 if _portrait else 4)
 	var group := ButtonGroup.new()
 	for i in SECTIONS.size():
-		var tab := Widgets.Tab.new(SECTIONS[i][0], SECTIONS[i][1])
+		var tab := Widgets.Tab.new(SECTIONS[i][0], SECTIONS[i][1], _portrait)
 		tab.button_group = group
 		tab.button_pressed = i == _section
 		tab.pressed.connect(
@@ -132,21 +132,15 @@ func _create_tabs() -> Control:
 		)
 		_tabs.append(tab)
 		list.add_child(tab)
+	if _portrait:
+		return list
 	var scroller := ScrollContainer.new()
 	scroller.scroll_deadzone = 12
 	scroller.follow_focus = true
 	scroller.add_child(list)
-	if _portrait:
-		scroller.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-		scroller.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
-		scroller.ready.connect(func() -> void:
-			await get_tree().process_frame
-			if is_instance_valid(scroller):
-				scroller.ensure_control_visible(_tabs[_section]))
-	else:
-		scroller.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-		scroller.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
-		scroller.custom_minimum_size.x = 186
+	scroller.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroller.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	scroller.custom_minimum_size.x = 186
 	return scroller
 
 
@@ -293,9 +287,13 @@ func _fill_sound() -> void:
 
 
 func _fill_game() -> void:
+	_toggle("AUTO_STAR_POWER", "auto_star_power")
+	_page.add_child(Style.label("AUTO_STAR_POWER_HELP", 15, Style.DIM))
+	if DisplayServer.is_touchscreen_available():
+		_choices("POWER_BUTTON", "power_button", Settings.CHOICES.power_button,
+			func(value: String) -> String: return "POWER_BUTTON_" + value.to_upper())
 	_toggle("STRUMLESS", "strumless")
 	_page.add_child(Style.label("STRUMLESS_NOTE", 15, Style.DIM))
-	_toggle("AUTO_STAR_POWER", "auto_star_power")
 	if DisplayServer.is_touchscreen_available():
 		_toggle("VIBRATION", "vibration")
 
