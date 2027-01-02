@@ -24,7 +24,9 @@ En **Ajustes** puedes cambiar cualquier control. Con **Tocar sin rasguear** bast
 - **Barra morada**: al aire, se rasguea sin pulsar nada.
 - **Estrella con borde celeste**: acierta toda la frase para llenar el Star Power. Con media barra puedes activarlo y dobla los puntos.
 
-Si las notas no van con la música, por ejemplo con altavoces Bluetooth, usa **Ajustes → Sonido → Calibrar**.
+Si fallas mucho, cambia **Ajustes → Juego → Margen para acertar**. Con **Amplio** puedes tocar hasta 140 ms antes o después de cada nota, y tocar de más no rompe la racha.
+
+Si las notas no van con la música, por ejemplo con altavoces Bluetooth, usa **Ajustes → Sonido → Calibrar**. Al terminar una canción, el juego avisa si sueles tocar tarde o pronto y lo corrige con un botón.
 
 ## Practicar
 

@@ -12,8 +12,13 @@ signal sustain_dropped(index: int)
 signal phrase_completed
 signal star_power_changed(active: bool)
 
-## Margin for a hit, before and after the note.
+## Strictest margin for a hit, before and after the note.
 const HIT_WINDOW := 0.07
+## Margin of each setting. In fast passages it shrinks, down to the strictest, so that a
+## press can't be taken for the note next to it.
+const MARGINS := {"strict": HIT_WINDOW, "normal": 0.1, "wide": 0.14}
+## Hits needed to tell whether the player tends to be early or late.
+const ENOUGH_HITS := 20
 ## How long a strum waits for its fret.
 const STRUM_LENIENCY := 0.06
 ## When strumless, time to complete a chord: fingers don't land all at once.
@@ -42,6 +47,10 @@ var chart: Chart
 var track: Chart.Track
 ## Strumless: pressing the fret plays the note. Touch screens play this way.
 var strumless := false
+## Extra presses and strums don't break the streak.
+var forgiving := false
+## How late each hit was, in seconds.
+var offsets := PackedFloat32Array()
 
 var states := PackedByteArray()
 var sustains: Array[Sustain] = []
@@ -64,6 +73,8 @@ var _last_legato := -INF
 var _presses := PackedFloat64Array([-INF, -INF, -INF, -INF, -INF])
 var _remaining := PackedInt32Array()
 var _whammy := -INF
+var _early := PackedFloat32Array()  # margin of each note, before and after
+var _late := PackedFloat32Array()
 
 
 func _init(the_chart: Chart, the_track: Chart.Track) -> void:
@@ -77,6 +88,29 @@ func _init(the_chart: Chart, the_track: Chart.Track) -> void:
 		if note.phrase >= 0:
 			_remaining[note.phrase] += 1
 	_tick = chart.seconds_to_tick(-10.0)
+	set_margin("strict")
+
+
+func set_margin(margin_name: String) -> void:
+	forgiving = margin_name == "wide"
+	var margin: float = MARGINS[margin_name]
+	_early.resize(track.notes.size())
+	_late.resize(track.notes.size())
+	_early.fill(margin)
+	_late.fill(margin)
+	for i in range(1, track.notes.size()):
+		var half := (track.notes[i].time - track.notes[i - 1].time) / 2.0
+		_late[i - 1] = clampf(half, HIT_WINDOW, margin)
+		_early[i] = _late[i - 1]
+
+
+## How late the player tends to be, in seconds, or 0 without enough hits to tell.
+func usual_offset() -> float:
+	if offsets.size() < ENOUGH_HITS:
+		return 0.0
+	var sorted := offsets.duplicate()
+	sorted.sort()
+	return sorted[sorted.size() / 2]
 
 
 func multiplier() -> int:
@@ -161,7 +195,7 @@ func advance(time: float) -> void:
 		_try_hit(time)
 	while next_index < track.notes.size():
 		if states[next_index] == State.PENDING:
-			if track.notes[next_index].time + HIT_WINDOW >= time:
+			if track.notes[next_index].time + _late[next_index] >= time:
 				break
 			_miss(next_index)
 		next_index += 1
@@ -195,9 +229,9 @@ func _matches(note: Chart.Note) -> bool:
 func _try_hit(time: float) -> void:
 	for i in range(next_index, track.notes.size()):
 		var note := track.notes[i]
-		if note.time - HIT_WINDOW > time:
+		if note.time - _early[i] > time:
 			return
-		if states[i] != State.PENDING or note.time + HIT_WINDOW < time:
+		if states[i] != State.PENDING or note.time + _late[i] < time:
 			continue
 		if _matches(note):
 			if _pending_strum > -INF:
@@ -219,9 +253,9 @@ func _try_hit(time: float) -> void:
 func _try_strumless_hit(time: float) -> void:
 	for i in range(next_index, track.notes.size()):
 		var note := track.notes[i]
-		if note.time - HIT_WINDOW > time:
+		if note.time - _early[i] > time:
 			return
-		if states[i] != State.PENDING or note.time + HIT_WINDOW < time:
+		if states[i] != State.PENDING or note.time + _late[i] < time:
 			continue
 		var fresh := 0
 		for t in 5:
@@ -276,6 +310,7 @@ func _hit(index: int, time: float) -> void:
 			phrases_done += 1
 			star_power = minf(star_power + PER_PHRASE, 1.0)
 			phrase_completed.emit()
+	offsets.append(time - note.time)
 	note_hit.emit(index, time - note.time)
 
 
@@ -288,6 +323,8 @@ func _miss(index: int) -> void:
 
 func _overstrum() -> void:
 	overstrums += 1
+	if forgiving:
+		return
 	streak = 0
 	if next_index < track.notes.size():
 		var phrase := track.notes[next_index].phrase

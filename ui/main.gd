@@ -1,6 +1,9 @@
 extends Control
 ## Game screens: songs, settings, results and the play session.
 
+## Milliseconds from which being early or late is worth mentioning.
+const NOTICEABLE_OFFSET := 20
+
 var songs: Array[Song] = []
 var selected := 0
 var instrument := ""
@@ -410,6 +413,9 @@ func show_result(song: Song, track: Chart.Track, engine: RhythmEngine) -> void:
 		value_text.autowrap_mode = TextServer.AUTOWRAP_OFF
 		line.add_child(value_text)
 		column.add_child(line)
+	var offset := roundi(engine.usual_offset() * 1000)
+	if absi(offset) >= NOTICEABLE_OFFSET:
+		column.add_child(_offset_notice(offset))
 	var other := Style.button("RESTART", begin.bind(false), true)
 	column.add_child(other)
 	column.add_child(Style.button("CHOOSE_ANOTHER", show_songs))
@@ -418,6 +424,22 @@ func show_result(song: Song, track: Chart.Track, engine: RhythmEngine) -> void:
 	await get_tree().create_timer(1.0).timeout
 	if is_instance_valid(other) and not DisplayServer.is_touchscreen_available():
 		other.grab_focus()
+
+
+## Always being early or late usually comes from the delay of the sound, not from the player.
+func _offset_notice(offset: int) -> Control:
+	var panel := PanelContainer.new()
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 10)
+	panel.add_child(column)
+	var text := Style.label(tr("USUALLY_LATE" if offset > 0 else "USUALLY_EARLY") % absi(offset), 17)
+	column.add_child(text)
+	column.add_child(Style.button("FIX_OFFSET",
+		func() -> void:
+			Settings.write("calibration", clampi(Settings.calibration + offset, -100, 400))
+			text.text = tr("OFFSET_FIXED") % Settings.calibration
+			column.get_child(-1).queue_free()))
+	return panel
 
 
 func show_practice() -> void:

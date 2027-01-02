@@ -12,7 +12,7 @@ const SECTIONS := [
 	["SECTION_EFFECTS", "effects", ["hit_effects", "sparks", "lane_light", "miss_light", "background", "background_light"]],
 	["SECTION_HUD", "hud", ["hud_size", "show_score", "show_progress", "show_notices", "show_timing", "show_offset"]],
 	["SECTION_SOUND", "sound", ["music_volume", "instrument_volume", "effects_volume", "miss_sound", "mute_on_miss"]],
-	["SECTION_GAME", "game", ["auto_star_power", "power_button", "strumless", "vibration"]],
+	["SECTION_GAME", "game", ["margin", "auto_star_power", "power_button", "strumless", "vibration"]],
 	["CONTROLS", "controls", []],
 ]
 
@@ -287,6 +287,9 @@ func _fill_sound() -> void:
 
 
 func _fill_game() -> void:
+	_choices("MARGIN", "margin", Settings.CHOICES.margin,
+		func(value: String) -> String: return "MARGIN_" + value.to_upper(), _refresh)
+	_page.add_child(Style.label("MARGIN_HELP_" + Settings.margin.to_upper(), 15, Style.DIM))
 	_toggle("AUTO_STAR_POWER", "auto_star_power")
 	_page.add_child(Style.label("AUTO_STAR_POWER_HELP", 15, Style.DIM))
 	if DisplayServer.is_touchscreen_available():

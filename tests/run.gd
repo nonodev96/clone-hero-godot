@@ -235,6 +235,56 @@ func test_strumless() -> void:
 	equals(m.overstrums, 4, "mashing is penalised")
 
 
+## Each setting accepts presses further from the note. Notes at 0.5 and 1.5 seconds.
+func test_margin() -> void:
+	for test_case: Array in [
+		["strict", 0.06, 1], ["strict", 0.09, 0], ["normal", 0.09, 1], ["normal", 0.12, 0],
+		["wide", 0.13, 1], ["wide", 0.15, 0], ["wide", -0.13, 1], ["normal", -0.12, 0],
+	]:
+		var m := engine("192 = N 0 0\n576 = N 0 0")
+		m.strumless = true
+		m.set_margin(test_case[0])
+		m.press(0, 0.5 + test_case[1])
+		equals(m.hits, test_case[2], "%s, %+d ms" % [test_case[0], roundi(test_case[1] * 1000)])
+
+
+## Notes 125 ms apart: skipping one doesn't shift the following presses.
+func test_margin_in_fast_passages() -> void:
+	var m := engine("192 = N 0 0\n240 = N 0 0\n288 = N 0 0\n336 = N 0 0")
+	m.strumless = true
+	m.set_margin("wide")
+	for time: float in [0.5, 0.75, 0.875]:
+		m.press(0, time)
+		m.release(0, time + 0.03)
+	m.advance(1.2)
+	equals(Array(m.states), [1, 2, 1, 1], "only the skipped one is missed")
+	equals(m.offsets, PackedFloat32Array([0, 0, 0]), "and the rest are on time")
+
+
+func test_forgiving() -> void:
+	for test_case: Array in [["normal", 0], ["wide", 1]]:
+		var m := engine("192 = N 0 0\n960 = N 0 0")
+		m.strumless = true
+		m.set_margin(test_case[0])
+		m.press(0, 0.5)
+		m.press(3, 1.2)
+		m.advance(1.6)
+		equals([m.streak, m.overstrums], [test_case[1], 1], test_case[0] + ", extra press")
+
+
+func test_usual_offset() -> void:
+	var lines := PackedStringArray()
+	for i in 24:
+		lines.append("%d = N 0 0" % (192 * (i + 1)))
+	var m := engine("\n".join(lines))
+	m.strumless = true
+	for i in 24:
+		if i == 10:
+			equals(m.usual_offset(), 0.0, "too soon to tell")
+		m.press(0, 0.5 * (i + 1) + (0.04 if i % 3 else -0.01))
+	equals(roundi(m.usual_offset() * 1000), 40, "usually late")
+
+
 func test_extended_sustain() -> void:
 	var m := engine("192 = N 0 576\n384 = N 2 0")
 	m.press(0, 0.4)

@@ -126,6 +126,23 @@ const TEXTS := {
 	"STRUMLESS_NOTE": [
 		"Basta con pulsar el traste a tiempo. En la pantalla táctil siempre se toca así.",
 		"Just press the fret in time. On a touch screen it always works this way."],
+	"MARGIN": ["Margen para acertar", "Timing margin"],
+	"MARGIN_STRICT": ["Estricto", "Strict"], "MARGIN_NORMAL": ["Normal", "Normal"], "MARGIN_WIDE": ["Amplio", "Wide"],
+	"MARGIN_HELP_STRICT": ["70 ms antes o después de cada nota.", "70 ms before or after each note."],
+	"MARGIN_HELP_NORMAL": [
+		"100 ms antes o después de cada nota; algo menos en las partes rápidas.",
+		"100 ms before or after each note; a bit less in fast parts."],
+	"MARGIN_HELP_WIDE": [
+		"140 ms antes o después de cada nota, y tocar de más no rompe la racha.",
+		"140 ms before or after each note, and extra presses don't break the streak."],
+	"USUALLY_LATE": [
+		"Sueles tocar %d ms tarde. Puede ser el retardo del sonido.",
+		"You tend to play %d ms late. It may be the delay of the sound."],
+	"USUALLY_EARLY": [
+		"Sueles tocar %d ms pronto. Puede ser el retardo del sonido.",
+		"You tend to play %d ms early. It may be the delay of the sound."],
+	"FIX_OFFSET": ["Corregirlo", "Fix it"],
+	"OFFSET_FIXED": ["Corregido: el retardo queda en %d ms.", "Fixed: the delay is now %d ms."],
 	"AUTO_STAR_POWER": ["Activar Star Power automáticamente", "Activate Star Power automatically"],
 	"AUTO_STAR_POWER_HELP": [
 		"Se activa solo en cuanto hay media barra.",

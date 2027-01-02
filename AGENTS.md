@@ -49,7 +49,7 @@ Godot sale sin error aunque un script falle: busca `SCRIPT ERROR` en lo que escr
   - Los primeros fotogramas dibujan de todo, invisible, para que los sombreadores se compilen antes de la primera nota.
 - **La práctica no ralentiza el reloj.** `Practice` crea una partitura con los tiempos más largos y `MusicPlayer.load_excerpt` carga solo ese trozo de audio, ya estirado. El resto funciona como en una partida normal. En web lo estira `stretch`, en `ui/web.gd`, sin cambiar el tono; en escritorio suena más grave.
 - **Canciones incluidas**: hay que apuntarlas en `Library.BUNDLED`, y sus `.chart` y `.ini` entran en la exportación por `include_filter`.
-- **Márgenes y puntos**: constantes al principio de `core/rhythm_engine.gd`. Puntos, multiplicador, Star Power y estrellas siguen el [manual de Clone Hero](https://wiki.clonehero.net/books/clone-hero-manual/page/how-to-play). El manual no da el margen de acierto: los ±70 ms son una elección nuestra.
+- **Márgenes y puntos**: constantes al principio de `core/rhythm_engine.gd`. Puntos, multiplicador, Star Power y estrellas siguen el [manual de Clone Hero](https://wiki.clonehero.net/books/clone-hero-manual/page/how-to-play). El manual no da el margen de acierto: los tres de `MARGINS` (±70, ±100 y ±140 ms) son una elección nuestra. Entre notas muy juntas el margen se reduce a la mitad de su distancia, sin bajar de 70 ms, para no confundir una con la siguiente.
 - **Formatos**: [GuitarGame_ChartFormats](https://thenathannator.github.io/GuitarGame_ChartFormats/) y [SngFileFormat](https://github.com/mdsitton/SngFileFormat).
 
 ## Publicación
